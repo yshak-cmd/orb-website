@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-02T18:48:25.285Z",
+        "reason": "User confirmed: the typing dots in the chat mockups are intentional (shown only while Orb is about to reply)"
+      }
+    ]
+  }
+}

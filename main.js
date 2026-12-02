@@ -1,0 +1,1000 @@
+/* Orb website — interactions. No dependencies. */
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const desktop = matchMedia('(min-width: 961px)');
+
+  /* ---------- smooth scrolling: on desktop the wheel eases the page along instead of jumping ---------- */
+  if (!reduce && matchMedia('(pointer: fine)').matches) {
+    const root = document.documentElement, SMOOTH_MS = 115, WHEEL = .9;
+    let sTarget = scrollY, sCur = scrollY, sRun = false, sSet = -1, sLast = 0;
+    const maxY = () => root.scrollHeight - innerHeight;
+    const stop = () => { sRun = false; root.style.scrollBehavior = ''; };
+    function sTick(now) {
+      if (!sRun) return;
+      const dt = Math.min(48, now - sLast); sLast = now;
+      sCur += (sTarget - sCur) * (1 - Math.exp(-dt / SMOOTH_MS));
+      if (Math.abs(sTarget - sCur) < .5) sCur = sTarget;
+      sSet = sCur; scrollTo(0, sCur);
+      if (sCur === sTarget) stop(); else requestAnimationFrame(sTick);
+    }
+    // a wheel over something that scrolls on its own (none today, but safe) is left alone
+    const ownScroller = (el, dy) => {
+      for (; el && el !== root && el !== document.body; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1 &&
+            (dy > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0)) return true;
+      }
+      return false;
+    };
+    addEventListener('wheel', e => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || ownScroller(e.target, e.deltaY)) return;
+      e.preventDefault();
+      const d = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
+      if (!sRun) { sCur = sTarget = scrollY; }
+      sTarget = clamp(sTarget + d * WHEEL, 0, maxY());
+      if (!sRun) { sRun = true; root.style.scrollBehavior = 'auto'; sLast = performance.now(); requestAnimationFrame(sTick); }
+    }, { passive: false });
+    // keys, the scrollbar or a jump link take over cleanly
+    addEventListener('scroll', () => {
+      if (!sRun) { sCur = sTarget = scrollY; return; }
+      if (Math.abs(scrollY - sSet) > 4) { stop(); sCur = sTarget = scrollY; }
+    }, { passive: true });
+  }
+
+  /* ---------- icons: Flaticon UIcons, Solid Rounded (brand marks from UIcons Brands) ----------
+     https://www.flaticon.com/uicons — loaded in index.html; each name maps to one glyph class */
+  const ICONS = {
+    target: 'fi-sr-bullseye-arrow',
+    dumbbell: 'fi-sr-gym',
+    meal: 'fi-sr-salad',
+    bell: 'fi-sr-bell-notification-social-media',
+    chat: 'fi-sr-comment-dots',
+    mic: 'fi-sr-microphone',
+    camera: 'fi-sr-camera',
+    check: 'fi-sr-check',
+    refresh: 'fi-sr-arrows-repeat',
+    sparkle: 'fi-sr-sparkles',
+    user: 'fi-sr-user',
+    coach: 'fi-sr-user-coach',
+    heart: 'fi-sr-heart',
+    moon: 'fi-sr-moon',
+    home: 'fi-sr-house-chimney',
+    shield: 'fi-sr-shield',
+    injury: 'fi-sr-bandage-wound',
+    briefcase: 'fi-sr-briefcase',
+    plus: 'fi-sr-plus',
+    pin: 'fi-sr-map-marker',
+    clock: 'fi-sr-clock',
+    bolt: 'fi-sr-bolt',
+    phone: 'fi-sr-mobile-notch',
+    wa: 'fi-brands-whatsapp',
+    send: 'fi-sr-paper-plane-top',
+    arrow: 'fi-sr-arrow-small-right',
+    alert: 'fi-sr-triangle-warning',
+    down: 'fi-sr-arrow-small-down',
+    pointer: 'fi-sr-cursor-finger',
+    drop: 'fi-sr-glass-water-droplet',
+    verified: 'fi-sr-badge-check',
+    share: 'fi-sr-share',
+    steth: 'fi-sr-stethoscope'
+  };
+  const svg = (n) => `<i class="i fi ${ICONS[n] || ''}" aria-hidden="true"></i>`;
+  $$('i[data-i]').forEach(i => { const cls = i.className; const t = document.createElement('span'); t.innerHTML = svg(i.dataset.i); const s = t.firstChild; if (cls) s.classList.add(...cls.split(' ')); i.replaceWith(s); });
+
+  /* ---------- voice waveforms ---------- */
+  $$('.wave').forEach((w, k) => {
+    const n = w.classList.contains('mini') ? 9 : 24;
+    for (let j = 0; j < n; j++) { const b = document.createElement('span'); b.style.height = (30 + Math.abs(Math.sin(j * 1.7 + k)) * 70) + '%'; b.style.animationDelay = (-j * 0.08) + 's'; w.appendChild(b); }
+  });
+
+  /* ---------- memory: what Orb remembers circles her; each one speaks up as it comes round ---------- */
+  const MR = [
+    { ic: 'target',    t: 'Goal: run 5 km by March',      m: 'Week 1' },
+    { ic: 'moon',      t: 'Slept 6h 10m, woke twice',     m: 'Last night' },
+    { ic: 'steth', who: 'Dr. Meera', pro: 1,   t: 'reviewed your sleep trend',   m: 'Shared with consent' },
+    { ic: 'meal',      t: 'Vegetarian, no peanuts',       m: 'Food' },
+    { ic: 'injury',    t: 'Left knee sore after lunges',  m: 'Tue' },
+    { ic: 'coach', who: 'Coach Arjun', pro: 1, t: 'swapped lunges for step-ups', m: 'Today' },
+    { ic: 'briefcase', t: 'Night shift on Thursdays',     m: 'Routine' },
+    { ic: 'drop',      t: 'About 1.5 L of water a day',   m: 'Habit' },
+    { ic: 'heart',     t: 'Resting HR back to 62',        m: 'This week' },
+    { ic: 'dumbbell',  t: 'Shoulder press up to 8 kg',    m: 'Progress' }
+  ];
+  const mrSec = $('.memory'), mrStage = $('.mr-stage'), mrWoman = $('.mr-woman'), mrDome = $('.mr-dome'), mrRings = $('.mr-rings');
+  const mrNodes = MR.map((d, k) => {
+    const li = document.createElement('li'); li.className = 'mr-node' + (d.pro ? ' pro' : ''); li.style.setProperty('--d', (.2 + k * .09).toFixed(2) + 's');
+    const face = svg(d.ic);
+    li.innerHTML = `<button class="mr-chip" type="button" aria-label="${d.who ? d.who + ' ' : ''}${d.t}">${face}</button>`;
+    $('.mr-nodes', mrStage).appendChild(li);
+    const p = document.createElement('div'); p.className = 'mr-pill' + (d.pro ? ' pro' : '');
+    p.innerHTML = `<span class="pi">${svg(d.ic)}</span><span>${d.who ? `<b>${d.who}</b> ` : ''}${d.t}</span><time>${d.m}</time>`;
+    $('.mr-pills', mrStage).appendChild(p);
+    return { li, p, chip: li.firstElementChild, w: 0, h: 0 };
+  });
+  let MG = null, mrRot = 0, mrDrift = 0, mrLast = performance.now(), mrVis = false, mrPin = null, mrPinT = 0, mrSeen = 0;
+  function mrMeasure() {
+    const W = mrStage.clientWidth, H = mrStage.clientHeight, wh = mrWoman.offsetHeight;
+    const crest = H - wh + wh * .2;                                       // the ring's crest passes behind her forehead
+    let cy = H * 1.07, R = cy - crest;
+    const maxR = W * (W < 640 ? .44 : .47);
+    if (R > maxR) { R = maxR; cy = crest + R; }
+    MG = { W, H, cx: W / 2, cy, R, cs: mrNodes[0].li.offsetWidth };
+    mrRings.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    mrRings.innerHTML = '<defs><linearGradient id="mrg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1450C8" stop-opacity=".2"/><stop offset=".42" stop-color="#fff" stop-opacity=".75"/></linearGradient></defs>' +
+      [[1.32, .5], [1, 1], [.7, .8]].map(([f, o]) => `<circle cx="${W / 2}" cy="${cy.toFixed(1)}" r="${(R * f).toFixed(1)}" opacity="${o}"/>`).join('');
+    // the glass dome is the inner ring, filled (its circle: centre 1083.5, 921.6 and radius 815.6 in the 2000 × 869 artwork)
+    const s = R * .7 / 815.6;
+    mrDome.hidden = cy < H;
+    Object.assign(mrDome.style, { width: (2000 * s).toFixed(1) + 'px', left: (W / 2 - 1083.5 * s).toFixed(1) + 'px', top: (cy - 921.6 * s).toFixed(1) + 'px' });
+    mrNodes.forEach(n => { n.w = n.p.offsetWidth; n.h = n.p.offsetHeight; });
+  }
+  const MR_SP = 360 / MR.length;
+  function mrFrame(now) {
+    if (mrVis && !reduce) requestAnimationFrame(mrFrame);
+    const dt = Math.min(64, now - mrLast); mrLast = now;
+    if (!MG) mrMeasure();
+    if (mrPin && now > mrPinT) mrPin = null;
+    if (!reduce && !mrPin) mrDrift += dt * .0045;                         // a slow drift, about 4.5° a second
+    const r = mrSec.getBoundingClientRect(), sp = clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1);
+    const target = reduce ? 0 : sp * 120 + mrDrift;
+    mrRot += (target - mrRot) * (reduce ? 1 : 1 - Math.exp(-dt / 240));
+    const { W, H, cx, cy, R, cs } = MG, live = reduce || (mrSeen && now - mrSeen > 1300), narrow = W < 640;
+    let spoke = false;                                                     // phones: one pill at a time, above her head
+    mrNodes.forEach((n, k) => {
+      const a = (((160 + k * MR_SP + mrRot) % 360) + 360) % 360, rad = a * Math.PI / 180;
+      const x = cx + R * Math.cos(rad), y = cy + R * Math.sin(rad);
+      // chips bow out before they reach her head, and come back on the other side
+      const vis = clamp((H - y - cs * .3) / 50, 0, 1) * clamp((Math.abs(a - 270) - 24) / 14, 0, 1);
+      n.li.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      n.li.style.opacity = vis.toFixed(3); n.li.style.visibility = vis > 0 ? '' : 'hidden';
+      // a pill speaks up while its chip passes the left or right shoulder of the ring (or when you point at it)
+      const zone = (a > 196 && a < 234) || (a > 306 && a < 344);
+      const on = live && vis > .9 && (mrPin ? mrPin === n : zone) && !(narrow && spoke);
+      if (on) spoke = true;
+      n.li.classList.toggle('on', on);
+      if (on !== n.p.classList.contains('on')) n.p.classList.toggle('on', on);
+      if (on) {
+        const gap = cs / 2 + 12, onLeft = Math.cos(rad) < 0;
+        let px = onLeft ? x - gap - n.w : x + gap, py = y - n.h / 2;
+        if (narrow) { px = (W - n.w) / 2; py = 4; }
+        else if (px < 8 || px + n.w > W - 8) { px = clamp(x - n.w / 2, 8, W - 8 - n.w); py = y - gap - n.h; }
+        n.p.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+      }
+    });
+  }
+  mrNodes.forEach(n => {
+    const pin = ms => { mrPin = n; mrPinT = performance.now() + ms; if (reduce) mrFrame(performance.now()); };
+    n.chip.addEventListener('mouseenter', () => pin(1e9));
+    n.chip.addEventListener('mouseleave', () => { if (mrPin === n) mrPinT = 0; if (reduce) mrFrame(performance.now()); });
+    n.chip.addEventListener('focus', () => pin(1e9));
+    n.chip.addEventListener('blur', () => { if (mrPin === n) mrPinT = 0; });
+    n.chip.addEventListener('click', () => pin(4000));
+  });
+  new IntersectionObserver(es => es.forEach(e => {
+    mrVis = e.isIntersecting;
+    if (mrVis) { if (!mrSeen) mrSeen = performance.now(); mrLast = performance.now(); requestAnimationFrame(mrFrame); }
+  }), { rootMargin: '80px 0px' }).observe(mrSec);
+  const mrReset = () => { MG = null; if (mrVis) requestAnimationFrame(mrFrame); };
+  addEventListener('resize', mrReset);
+  if (!mrWoman.complete) mrWoman.addEventListener('load', mrReset);
+  if (document.fonts) document.fonts.ready.then(mrReset);
+
+  /* ---------- page ready (fonts) → hero entrance ---------- */
+  const ready = () => document.body.classList.add('ready');
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(() => setTimeout(ready, 60)));
+  setTimeout(ready, 1600);
+
+  /* ---------- reveal on view ---------- */
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .22, rootMargin: '0px 0px -6% 0px' });
+  $$('[data-reveal], [data-reveal-group], .mr-stage, .cl-team').forEach(el => io.observe(el));
+
+  /* mobile: story items reveal as they enter */
+  const ioAt = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { onItem(e.target); ioAt.unobserve(e.target); } }), { threshold: .35 });
+  function onItem(el) { el.classList.add('on'); if (el.matches('.ask')) typeOut(el); }
+
+  /* ---------- nav, progress, active link ---------- */
+  const nav = $('.nav'), bar = $('.progress');
+  const links = $$('.nav-pill a'), navInd = $('.nav-ind'), navSecs = $$('[data-nav]');
+  new Image().src = 'assets/nav-logo-dark.webp'; const secs = links.map(a => $(a.getAttribute('href')));
+
+  /* ---------- hero: a live conversation with Orb ---------- */
+  const hero = $('.hero'), stage = $('.hero-stage'), thread = $('.thread'), copy = $('.hero-copy');
+  const glow = $('.phone-glow');
+  const PHONE = { x: .494, top: .363 };               // phone position inside the 2000×1293 photo
+  const SCRIPT = [
+    { who: 'you', voice: '0:04', text: '“Veg bowl for lunch”' },
+    { who: 'orb', icon: 'check', k: 'Lunch logged', v: 'Veg bowl · 600 kcal' },
+    { who: 'you', text: 'Long day. I only have 15 min tonight.' },
+    { who: 'orb', text: 'No problem. Today’s workout is now 15 min, at home.' },
+    { who: 'orb', icon: 'bell', k: 'Check-in', v: 'Before you train' }
+  ];
+  let geo = null, paused = false, visible = true;
+  const bars = n => Array.from({ length: n }, (_, j) => `<i style="height:${35 + Math.abs(Math.sin(j * 1.9)) * 65}%;animation-delay:${-j * .09}s"></i>`).join('');
+  const body = m => m.typing ? '<span class="av"></span><span class="dots"><i></i><i></i><i></i></span>'
+    : m.who === 'you' ? (m.voice ? `<span class="vo">${svg('mic')}<span class="wv">${bars(14)}</span><span class="dur">${m.voice}</span></span><span class="t" style="margin-top:6px">${m.text}</span>` : `<span class="t">${m.text}</span>`)
+    : m.icon ? `<span class="ok">${svg(m.icon)}</span><span><span class="k">${m.k}</span><span class="v">${m.v}</span></span>`
+    : `<span class="av"></span><span class="t">${m.text}</span>`;
+
+  function measure() {
+    const W = hero.clientWidth, H = hero.clientHeight;      // read the photo's real box so CSS stays the single source of truth
+    const sw = stage.offsetWidth, sh = stage.offsetHeight, sl = stage.offsetLeft - sw / 2, st = stage.offsetTop;
+    const wide = W > 760, px = sl + sw * PHONE.x, pt = st + sh * PHONE.top;
+    geo = { W, H, wide, px, pt, gap: sw * .03, base: pt - (wide ? sh * .02 : 14), col: Math.min(330, W - 32), top: 84 };
+  }
+  function retire(el) { el.classList.add('out'); setTimeout(() => el.parentNode && el.parentNode.removeChild(el), 900); }
+  function layout() {
+    if (!geo) measure();
+    const g = geo, list = $$('.hmsg:not(.out)', thread).reverse();
+    let y = g.base;
+    list.forEach((el, age) => {
+      const w = el.offsetWidth, h = el.offsetHeight; y -= h;
+      let x = g.wide ? (el.classList.contains('you') ? g.px + g.gap - w : g.px - g.gap)
+                     : (el.classList.contains('you') ? (g.W + g.col) / 2 - w : (g.W - g.col) / 2);
+      x = clamp(x, 16, g.W - 16 - w);
+      const s = [1, .97, .94, .91][age] || .9;
+      el.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+      el.style.setProperty('--o', [1, .92, .62, .3][age] ?? 0);
+      el.style.setProperty('--b', ([0, 0, 1, 2.5][age] ?? 3) + 'px');
+      if (age > 3 || y < g.top) retire(el);
+      y -= 12;
+    });
+  }
+  function add(m, instant) {
+    if (!geo) measure();
+    const el = document.createElement('div'); el.className = 'hmsg ' + m.who; el.innerHTML = body(m);
+    thread.appendChild(el);
+    el.style.transition = 'none';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.transform = `translate(${geo.px - w / 2}px, ${geo.pt - h / 2 + 20}px) scale(.3)`;
+    el.getBoundingClientRect(); el.style.transition = '';
+    el.classList.add('show'); layout(); return el;
+  }
+  const wait = ms => new Promise(res => { let left = ms, last = performance.now();
+    const step = now => { if (!paused && visible) left -= now - last; last = now; left <= 0 ? res() : requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+  function flash() { glow.classList.remove('flash'); void glow.offsetWidth; glow.classList.add('flash'); }
+  async function converse() {
+    await wait(1800);
+    for (let i = 0; ; i++) {
+      const m = SCRIPT[i % SCRIPT.length];
+      if (m.who === 'you') { flash(); add(m); await wait(1900); }
+      else {
+        await wait(600);
+        flash(); const t = add({ who: 'orb', typing: true });
+        await wait(1200); t.innerHTML = body(m); layout(); await wait(2600);
+      }
+      if (i % SCRIPT.length === SCRIPT.length - 1) await wait(1200);
+    }
+  }
+  if (reduce) { [SCRIPT[2], SCRIPT[3], SCRIPT[4]].forEach(m => add(m, true)); }
+  else converse();
+
+  // pause while someone reads a bubble, or while the hero is off-screen
+  hero.addEventListener('pointerover', e => { if (e.target.closest('.hmsg')) paused = true; });
+  hero.addEventListener('pointerout', e => { const to = e.relatedTarget; if (e.target.closest('.hmsg') && !(to && to.closest && to.closest('.hmsg'))) paused = false; });
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(hero);
+  addEventListener('resize', () => { measure(); layout(); });
+
+  // pointer depth + cursor light + scroll, smoothed in one loop
+  const P = { tx: 0, ty: 0, x: 0, y: 0, lx: 0, ly: 0, ltx: 0, lty: 0 };
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (!reduce && fine) hero.addEventListener('pointermove', e => {
+    const r = hero.getBoundingClientRect(); P.tx = (e.clientX - r.left) / r.width - .5; P.ty = (e.clientY - r.top) / r.height - .5;
+    P.ltx = e.clientX - r.left; P.lty = e.clientY - r.top;
+    if (!hero.classList.contains('lit')) { P.lx = P.ltx; P.ly = P.lty; hero.classList.add('lit'); }
+  });
+  hero.addEventListener('pointerleave', () => { P.tx = P.ty = 0; hero.classList.remove('lit'); });
+  function heroLoop() {
+    requestAnimationFrame(heroLoop);
+    if (!visible || reduce) return;
+    P.x += (P.tx - P.x) * .07; P.y += (P.ty - P.y) * .07; P.lx += (P.ltx - P.lx) * .14; P.ly += (P.lty - P.ly) * .14;
+    const p = clamp(scrollY / hero.offsetHeight, 0, 1);
+    stage.style.transform = `translate3d(${P.x * -14}px, ${P.y * -8 + p * 110}px, 0) scale(${1 + p * .06})`;
+    thread.style.transform = `translate3d(${P.x * 18}px, ${P.y * 12 - p * 160}px, 0)`; thread.style.opacity = 1 - p * 1.6;
+    copy.style.transform = `translate3d(0, ${-p * 70}px, 0)`; copy.style.opacity = 1 - p * 1.4;
+    hero.style.setProperty('--mx', P.lx + 'px'); hero.style.setProperty('--my', P.ly + 'px');
+  }
+  heroLoop();
+
+  /* ---------- card tilt + magnetic buttons ---------- */
+  if (!reduce) {
+    $$('.tilt').forEach(c => {
+      c.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+        c.style.transform = `perspective(700px) rotateX(${-y * 8}deg) rotateY(${x * 10}deg)`; });
+      c.addEventListener('pointerleave', () => c.style.transform = '');
+    });
+    $$('.magnetic').forEach(b => {
+      b.addEventListener('pointermove', e => { const r = b.getBoundingClientRect(); b.style.translate = `${(e.clientX - r.left - r.width / 2) * .18}px ${(e.clientY - r.top - r.height / 2) * .28}px`; });
+      b.addEventListener('pointerleave', () => b.style.translate = '');
+    });
+  }
+
+  /* ---------- meet: what Orb connects, on a ring ---------- */
+  const mStage = $('.meet-stage'), mTrack = $('.meet-track'), mArt = $('.m-art'), mRing = $('.m-ring'), mSay = $('.m-say'), mList = $('.m-list'), mHl = $('.m-hl');
+  const mCount = $('.m-count b'), mBarBox = $('.m-bar');
+  // the pill reads the paragraph back one piece at a time
+  const ITEMS = [
+    { ic: ['target'],   t: 'Assessment',     s: 'Where you stand',   say: ['Connects your', 'assessment'] },
+    { ic: ['dumbbell'], t: 'Workout plan',   s: 'Your home routine', say: ['Connects your', 'workout plan'] },
+    { ic: ['meal'],     t: 'Meal plan',      s: 'Built around you',  say: ['Connects your', 'meal plan'] },
+    { ic: ['chat'],     t: 'What you share', s: 'Each day',          say: ['Connects', 'what you share'] },
+    { ic: ['check'],    t: 'Logs',           s: 'Keeps your record', say: ['Then it', 'logs'], ok: true },
+    { ic: ['refresh'],  t: 'Adapts',         s: 'Fits your day',     say: ['Then it', 'adapts'] },
+    { ic: ['bell'],     t: 'Follows up',     s: 'Until your goal',   say: ['Then it', 'follows up'] },
+    { ic: ['phone', 'wa'], t: 'In the app and on WhatsApp', s: '',    say: ['Across', 'the app and WhatsApp'] }
+  ];
+  const MN = ITEMS.length, mod = (a, n) => ((a % n) + n) % n;
+  const okIc = (it, n) => it.ok || n === 'wa';
+
+  // the ruler: three copies of the eight items (so it can keep sliding on phones), each a tall tick and four small ones
+  const mRTrack = document.createElement('div'); mRTrack.className = 'm-rtrack'; mRing.appendChild(mRTrack);
+  const tiles = [];
+  for (let c = 0; c < 3; c++) ITEMS.forEach(it => {
+    const u = document.createElement('span'); u.className = 'm-u';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'm-tile'; b.tabIndex = -1; b.setAttribute('aria-label', it.t); b.innerHTML = '<i></i>';
+    u.appendChild(b); u.insertAdjacentHTML('beforeend', '<i class="m-mn"></i>'.repeat(4)); mRTrack.appendChild(u); tiles.push(b);
+  });
+  // list rows: inputs in the first column, actions in the second
+  const cols = $$('.m-col ul', mList);
+  const rows = ITEMS.map((it, i) => {
+    const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'm-row';
+    b.innerHTML = `<span class="ics">${it.ic.map(n => `<span class="ic${okIc(it, n) ? ' ok' : ''}">${svg(n)}</span>`).join('')}</span><span><b>${it.t}</b>${it.s ? `<small>${it.s}</small>` : ''}</span>`;
+    li.appendChild(b); cols[i < 4 ? 0 : 1].appendChild(li); return b;
+  });
+
+  let mPos = 0, mIdx = 0, mCur = -1, mVis = false, mLast = performance.now(), mHold = 0, mChk = 0;
+  const pinnedM = () => desktop.matches && !reduce;
+  const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+  function sayHTML(it) {
+    const chips = it.ic.map(n => `<span class="mci${okIc(it, n) ? ' ok' : ''}">${svg(n)}</span>`).join('');
+    return `<span>${it.say[0]}</span><span class="mcis">${chips}</span><b>${it.say[1]}</b>`;
+  }
+  // keep the pill as wide as its line, even when a font weight arrives late
+  const sayRO = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => { if (!e.target.classList.contains('out')) mSay.style.width = Math.ceil(e.target.getBoundingClientRect().width) + 'px'; })) : null;
+  function setActive(i, instant) {
+    if (i === mCur) return; mCur = i; const it = ITEMS[i];
+    // pill: old line rolls up, new line rolls in, pill width follows
+    const old = $('.m-line:not(.out)', mSay), line = document.createElement('span');
+    line.className = 'm-line' + (instant ? '' : ' in'); line.innerHTML = sayHTML(it); mSay.appendChild(line);
+    mSay.style.width = Math.ceil(line.getBoundingClientRect().width) + 'px';
+    if (sayRO) { sayRO.disconnect(); sayRO.observe(line); }
+    if (old) { old.classList.remove('in'); old.classList.add('out'); setTimeout(() => old.parentNode && old.parentNode.removeChild(old), 420); }
+    tiles.forEach((t, k) => t.classList.toggle('on', k % MN === i));
+    rows.forEach((r, k) => r.classList.toggle('on', k === i));
+    const r = rows[i], lr = mList.getBoundingClientRect(), rr = r.getBoundingClientRect();
+    mHl.style.width = rr.width + 'px'; mHl.style.height = rr.height + 'px';
+    mHl.style.transform = `translate(${rr.left - lr.left}px, ${rr.top - lr.top}px)`;
+    mCount.textContent = String(i + 1).padStart(2, '0');
+    mBarBox.style.setProperty('--mp', ((i + 1) / MN).toFixed(3));
+  }
+
+  // the ruler slides so the active item's tick sits in the middle, under the pill; ticks grow as they near the middle
+  function placeRing(pos) {
+    const g = mArt.clientWidth < 520 ? 56 : 72, p = mod(pos, MN) + MN;
+    mRing.style.setProperty('--g', g + 'px');
+    mRTrack.style.transform = `translateX(${(-p * g).toFixed(1)}px)`;
+    tiles.forEach((t, k) => t.style.setProperty('--n', Math.max(0, 1 - Math.abs(k - p)).toFixed(3)));
+  }
+
+  function tFromScrollM() { const tr = mTrack.getBoundingClientRect(); return clamp(-tr.top / (tr.height - innerHeight), 0, 1) * (MN - 1); }
+  function snapM(t) { const k = Math.floor(t), f = t - k; return k + ease(clamp((f - .55) / .45, 0, 1)); }
+  function mFrame(now) {
+    const dt = Math.min(64, now - mLast); mLast = now;
+    if (pinnedM()) { mPos = snapM(tFromScrollM()); mIdx = Math.round(mPos); }
+    else {
+      if (!reduce) { mHold += dt; if (mHold > 2800) { mHold = 0; mIdx++; } }        // phones: step on by itself
+      mPos += (mIdx - mPos) * (reduce ? 1 : Math.min(1, dt / 260));
+    }
+    placeRing(mPos); setActive(mod(Math.round(mPos), MN));
+    // a late font can widen the line after it was measured; re-check the pill's width a few times a second
+    if (++mChk % 20 === 0) { const l = $('.m-line:not(.out)', mSay); if (l) { const w = Math.ceil(l.getBoundingClientRect().width); if (w !== parseInt(mSay.style.width, 10)) mSay.style.width = w + 'px'; } }
+    if (pinnedM()) mArt.style.setProperty('--mz', (1.34 - .06 * tFromScrollM() / (MN - 1)).toFixed(4));
+  }
+  function mLoop(now) {
+    requestAnimationFrame(mLoop);
+    const r = mStage.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight;
+    if (vis && !mVis) mStage.classList.add('in');
+    mVis = vis; if (vis) mFrame(now); else mLast = now;
+  }
+  setActive(0, true); placeRing(0); requestAnimationFrame(now => { mLast = now; mLoop(now); });
+  const remeasure = () => { const i = mCur; mCur = -1; setActive(i, true); };
+  addEventListener('resize', remeasure);
+  if (document.fonts) document.fonts.ready.then(remeasure);
+
+  // go to an item: on desktop that means scrolling to its moment in the pinned scene
+  function goM(i) {
+    if (pinnedM()) {
+      const tr = mTrack.getBoundingClientRect(), top = tr.top + scrollY, j = clamp(i, 0, MN - 1);
+      return scrollTo({ top: top + j / (MN - 1) * (tr.height - innerHeight) + 2, behavior: 'smooth' });
+    }
+    const d = mod(i - mod(mIdx, MN) + MN / 2, MN) - MN / 2;        // shortest way round
+    mIdx += d; mHold = -2600;                                        // and pause the auto-step for a moment
+  }
+  tiles.forEach((t, k) => t.addEventListener('click', () => goM(k % MN)));
+  rows.forEach((r, i) => r.addEventListener('click', () => goM(i)));
+  $('.m-next').addEventListener('click', () => goM(pinnedM() ? mCur + 1 : mCur + 1));
+  $('.m-fwd').addEventListener('click', () => goM(mCur + 1));
+  $('.m-prev').addEventListener('click', () => goM(mCur - 1));
+
+  /* ---------- typed message ---------- */
+  function typeOut(card) {
+    const t = $('.typed', card); if (!t || t.dataset.go) return; t.dataset.go = 1;
+    const full = t.dataset.text; if (reduce) { t.textContent = full; t.classList.add('done'); return; }
+    let i = 0; const tick = () => { t.textContent = full.slice(0, ++i); if (i < full.length) setTimeout(tick, 26); else t.classList.add('done'); }; tick();
+  }
+
+  /* ---------- assess: one card — track the movement, build the plans, train ---------- */
+  const asCard = $('.as-card'), asStage = $('.as-stage', asCard), asVideo = $('.as-video', asCard), asSvg = $('.as-pose', asCard);
+  const asAngle = $('.as-angle', asCard), asAngleV = $('.as-angle b', asCard), asSteps = $$('.as-step');
+  const asRows1 = $$('.as-u1 .as-row', asCard), asProg = $('.as-u1 .as-prog', asCard);
+  // what he does in the movement clip (seconds), read from the tracked pose
+  const MOVES = [[3.1, 6.65], [6.65, 9.8], [9.8, 99]];
+  // joints: nose, shoulders, elbows, wrists, hips, knees, ankles, feet
+  const BONES = [[1, 2], [1, 3], [3, 5], [2, 4], [4, 6], [1, 7], [2, 8], [7, 8], [7, 9], [9, 11], [8, 10], [10, 12], [11, 13], [12, 14]];
+  const NS2 = 'http://www.w3.org/2000/svg';
+  const mk2 = (g, tag) => { const e = document.createElementNS(NS2, tag); g.appendChild(e); return e; };
+  const gU = $('.bones-u', asSvg), gB = $('.bones', asSvg), gJ = $('.joints', asSvg);
+  const bonesU = BONES.map(() => mk2(gU, 'line')), bonesB = BONES.map(() => mk2(gB, 'line'));
+  const jointsC = Array.from({ length: 13 }, () => { const c = mk2(gJ, 'circle'); c.setAttribute('r', 6); return c; });
+  let POSE = null, asPh = -1, asLastNow = performance.now(), asQ = 0;
+  fetch('assets/assess-pose.json').then(r => r.json()).then(d => { POSE = d; drawPose(); }).catch(() => {});
+
+  function angleAt(f, a, b, c) {
+    const ax = f[a * 2] - f[b * 2], ay = (f[a * 2 + 1] - f[b * 2 + 1]) * 810 / 720, cx = f[c * 2] - f[b * 2], cy = (f[c * 2 + 1] - f[b * 2 + 1]) * 810 / 720;
+    return Math.round(Math.acos(clamp((ax * cx + ay * cy) / (Math.hypot(ax, ay) * Math.hypot(cx, cy) || 1), -1, 1)) * 180 / Math.PI);
+  }
+  function drawPose() {
+    if (!POSE) return;
+    const t = asVideo.currentTime || 0, f = POSE.f[Math.min(POSE.f.length - 1, Math.round(t * POSE.fps))];
+    const X = i => f[i * 2] * 720, Y = i => f[i * 2 + 1] * 810;
+    BONES.forEach(([a, b], k) => [bonesU[k], bonesB[k]].forEach(l => { l.setAttribute('x1', X(a)); l.setAttribute('y1', Y(a)); l.setAttribute('x2', X(b)); l.setAttribute('y2', Y(b)); }));
+    jointsC.forEach((c, k) => { c.setAttribute('cx', X(k + 1)); c.setAttribute('cy', Y(k + 1)); });
+    // live knee angle, pinned beside whichever knee is bending more
+    const kl = angleAt(f, 7, 9, 11), kr = angleAt(f, 8, 10, 12), k = kl <= kr ? 9 : 10;
+    asAngleV.textContent = Math.min(kl, kr) + '°';
+    const w = asStage.clientWidth, h = asStage.clientHeight, s = Math.max(w / 720, h / 810), ox = (w - 720 * s) / 2, oy = (h - 810 * s) / 2;
+    asAngle.style.transform = `translate(${(ox + X(k) * s + 18).toFixed(1)}px, ${(oy + Y(k) * s - 14).toFixed(1)}px)`;
+    let m = -1; MOVES.forEach(([a, b], i) => { if (t >= a && t < b) m = i; });
+    asRows1.forEach((r, i) => { r.classList.toggle('on', i === m); r.classList.toggle('done', m > i); });
+    asProg.style.setProperty('--p', (t / 12).toFixed(3));
+  }
+
+  /* moment 2: assessment complete → first-week questions → Orb builds → workout plan → meal plan */
+  const asGen = $('.as-gen', asCard), asGlow = $('.as-glow', asGen), asStatus = $('.as-status', asGen), asStatusTx = $('.tx', asStatus);
+  const phA = $('.as-phone.pa', asGen);
+  // one phone, one screen at a time; the screens are stacked first-on-top and each fades away to show the next.
+  // it plays on a clock (GEN_DUR), loops after a short hold on the meal plan, and the phone dips out and back in at the loop
+  const SCR = ['summary', 'focus', 'equipment', 'days', 'building', 'workout', 'meal'].map(k => $(`.as-scr img[data-s="${k}"]`, phA));
+  const STAT = [['Assessment complete', 'done'], ['Setting up your first week', 'busy'], ['Setting up your first week', 'busy'], ['Setting up your first week', 'busy'],
+                ['Orb is building your plan', 'busy'], ['AI Workout Plan ready', 'done'], ['AI meal plan ready', 'done']];
+  // how far each long screen scrolls inside the phone (share of its own height)
+  const SMAX = [.2, 0, 0, 0, 0, 1 - (600 / 1905) / (1606 / 3494), 1 - (600 / 2303) / (1606 / 3494)];
+  const NS7 = SCR.length, SLOT = 1 / NS7, WIN = .05;
+  let genK = -1;
+  const gsub = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
+  const gease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  const GEN_DUR = 16, GEN_LOOP = 18.5;                                  // seconds: the screens, then the whole loop
+  function genFrame(qq) {
+    const q = Math.min(qq, 1); asQ = q;
+    SCR.forEach((im, i) => {
+      const b = i * SLOT, out = i < NS7 - 1 ? gease(gsub(q, b + SLOT - WIN, b + SLOT + WIN)) : 0;
+      const sp = gease(gsub(q, b + WIN, b + SLOT - WIN)) * SMAX[i] * 100;
+      im.style.zIndex = NS7 - i;
+      im.style.opacity = (1 - out).toFixed(3);
+      im.style.transform = `translateY(${(-sp).toFixed(2)}%)`;
+    });
+    const k = clamp(Math.floor(q / SLOT), 0, NS7 - 1);
+    if (k !== genK) {
+      genK = k; const [line, state] = STAT[k];
+      if (asStatusTx.textContent !== line) { asStatusTx.textContent = line; asStatusTx.classList.remove('flip'); void asStatusTx.offsetWidth; asStatusTx.classList.add('flip'); }
+      asStatus.classList.toggle('busy', state === 'busy'); asStatus.classList.toggle('done', false); void asStatus.offsetWidth; asStatus.classList.toggle('done', state === 'done');
+      asGen.classList.toggle('building', k === 4);
+    }
+    // Orb's glow swells through the building screen
+    asGlow.style.setProperty('--gw', (gsub(q, 4 * SLOT - WIN, 4 * SLOT + WIN) * (1 - gsub(q, 5 * SLOT - WIN, 5 * SLOT + WIN))).toFixed(3));
+    const rise = gease(gsub(q, 0, .05));
+    const fall = gsub(qq, GEN_LOOP / GEN_DUR - .035, GEN_LOOP / GEN_DUR), v = rise * (1 - fall);
+    phA.style.opacity = v.toFixed(3); phA.style.transform = `translateY(${((1 - rise) * 8 + fall * 4).toFixed(2)}%)`;
+  }
+
+  /* moment 3: the training clip, with glass graphics timed to what he does */
+  const asTrain = $('.as-train', asCard), tVideo = $('.as-tvideo', asTrain);
+  const tpStart = $('.tp-start', asTrain), tpEx = $('.tp-ex', asTrain), tpTiles = $('.tp-tiles', asTrain), tpReps = $('.tp-reps', asTrain), tpTime = $('.tp-time', asTrain);
+  const tpCoach = $('.tp-coach', asTrain), tpType = $('.tp-type', asTrain), tpDone = $('.tp-done', asTrain);
+  const PRESS = [4.3, 7.45, 10.8];                                       // arms fully up, from the tracked pose
+  const COACH = 'Smooth press. Keep your core tight.';
+  let tpRep = -1;
+  function trainFrame() {
+    const t = tVideo.currentTime || 0;
+    tpStart.classList.toggle('on', t < 2.4); tpStart.classList.toggle('press', t > 1.3 && t < 2.4);
+    const live = t >= 2.4 && t < 12.9;
+    tpEx.classList.toggle('on', t >= 2.4); tpTiles.classList.toggle('on', t >= 2.4);
+    const reps = PRESS.filter(x => t >= x).length;
+    if (reps !== tpRep) { tpRep = reps; tpReps.textContent = reps; if (reps) { tpReps.classList.remove('bump'); void tpReps.offsetWidth; tpReps.classList.add('bump'); } }
+    const sec = Math.max(0, Math.floor(t - 1.4)); tpTime.textContent = `0:${String(sec).padStart(2, '0')}`;
+    const ct = t >= 5.2 && t < 9.6; tpCoach.classList.toggle('on', ct && live);
+    tpType.textContent = ct ? COACH.slice(0, Math.round(clamp((t - 5.5) / 1.6, 0, 1) * COACH.length)) : '';
+    tpDone.classList.toggle('on', t >= 12.9);
+  }
+
+  // each video runs only while it is the thing on screen
+  function playIf(v, play) {
+    if (reduce) return;
+    if (play && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+    if (!play && !v.paused) v.pause();
+  }
+  // a player: each step plays once, its bar fills, then the next one starts; after Train it goes back to the Movement Test.
+  // it only plays while the card is on screen, and the pause button holds it.
+  const asNow = $('.as-now'), asK = $('.as-k b', asNow), asT = $('.as-t', asNow), asD = $('.as-d', asNow), asPP = $('.as-pp');
+  const AS_TXT = [
+    ['Start with Movement Test', 'Gain a deeper understanding of how your body moves through a series of functional movement assessments.'],
+    ['Get your workout and meal plan', 'Your AI Workout Plan and AI meal plan, shaped around your level, time, equipment, goals and food preferences.'],
+    ['Train with your plan', 'Follow your workouts at home with real-time movement guidance and rep counting through your phone camera.']
+  ];
+  let asEl = 0, asPaused = false;
+  function setPhase(ph) {
+    ph = mod(ph, 3); if (ph === asPh) return;
+    const first = asPh === -1;
+    asPh = ph; asCard.dataset.ph = ph; asEl = 0; asSteps.forEach((b, i) => b.classList.toggle('on', i === ph));
+    if (ph === 2 && tVideo.readyState < 2) tVideo.preload = 'auto';
+    try { if (ph === 0) asVideo.currentTime = 0; if (ph === 2) tVideo.currentTime = 0; } catch (e) {}
+    if (ph !== 1) genFrame(0);
+    asK.textContent = ph + 1; asT.textContent = AS_TXT[ph][0]; asD.textContent = AS_TXT[ph][1];
+    if (!first) { asNow.classList.remove('swap'); void asNow.offsetWidth; asNow.classList.add('swap'); }
+  }
+  // how far the current step has played (0–1), and whether it is finished
+  function asProgress() {
+    if (asPh === 1) return asEl / GEN_LOOP;
+    const v = asPh === 0 ? asVideo : tVideo;
+    return v.duration ? (v.ended ? 1 : v.currentTime / v.duration) : 0;
+  }
+  function asLoop(now) {
+    requestAnimationFrame(asLoop);
+    const dt = Math.min(64, now - asLastNow); asLastNow = now;
+    const r = asCard.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight;
+    const playing = vis && !asPaused && !reduce;
+    if (playing && asPh === 1) asEl += dt / 1000;
+    if (asPh === 1) genFrame(reduce ? 1 : asEl / GEN_DUR);
+    const f = clamp(asProgress(), 0, 1);
+    asSteps.forEach((b, i) => b.querySelector('.as-line').style.setProperty('--f', i < asPh ? 1 : i === asPh ? f.toFixed(3) : 0));
+    if (playing && f >= .999) setPhase(asPh + 1);
+    playIf(asVideo, playing && asPh === 0); playIf(tVideo, playing && asPh === 2);
+    if (vis && asPh === 0) drawPose();
+    if (vis && asPh === 2) trainFrame();
+  }
+  genFrame(0); setPhase(0); requestAnimationFrame(asLoop);
+  asVideo.addEventListener('seeked', drawPose); asVideo.addEventListener('loadeddata', drawPose);
+  asSteps.forEach((b, i) => b.addEventListener('click', () => { asPh = -2; setPhase(i); }));
+  $('.as-prev').addEventListener('click', () => { const k = asPh; asPh = -2; setPhase(k - 1); });
+  $('.as-next').addEventListener('click', () => { const k = asPh; asPh = -2; setPhase(k + 1); });
+  asPP.addEventListener('click', () => {
+    asPaused = !asPaused;
+    asPP.setAttribute('aria-label', asPaused ? 'Play' : 'Pause');
+    asPP.innerHTML = `<i class="i fi ${asPaused ? 'fi-sr-play' : 'fi-sr-pause'}" aria-hidden="true"></i>`;
+  });
+  addEventListener('resize', drawPose);
+
+  /* ---------- log: the "Orb Live" phone — plays by itself, and visitors can try it ---------- */
+  const lvPhone = $('.lv-phone'), lvChat = $('.lv-chat', lvPhone), lvBtns = $$('.lv-btn', lvPhone), lvStep = lvPhone.closest('.step');
+  const LV_LANGS = [['English', 'Had an orange as a snack'], ['Malayalam', 'ഒരു ഓറഞ്ച് സ്നാക്കായി കഴിച്ചു'], ['Hindi', 'स्नैक में एक संतरा खाया'], ['Tamil', 'ஸ்நாக்காக ஒரு ஆரஞ்சு சாப்பிட்டேன்']];
+  const graphemes = s => (window.Intl && Intl.Segmenter) ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map(x => x.segment) : s.split(' ').map((w, i, a) => w + (i < a.length - 1 ? ' ' : ''));
+  let lvToken = 0, lvLang = 0, lvMode = 0, lvUser = 0, lvBusy = false, lvIdleSince = performance.now();
+  const lvWait = (ms, my) => new Promise(res => setTimeout(() => res(my === lvToken), reduce ? Math.min(ms, 60) : ms));
+  const lvAdd = html => { const d = document.createElement('div'); d.innerHTML = html.trim(); const el = d.firstChild; lvChat.appendChild(el); return el; };
+  async function lvType(el, text, my, speed = 34) {
+    const g = graphemes(text);
+    for (let i = 1; i <= g.length; i++) { if (my !== lvToken) return false; el.textContent = g.slice(0, i).join(''); if (!reduce) await new Promise(r => setTimeout(r, speed)); }
+    return my === lvToken;
+  }
+  function lvReset() { lvChat.textContent = ''; lvPhone.classList.remove('listening'); lvBtns.forEach(b => b.classList.remove('on')); }
+  async function lvOrbSays(html, my) {
+    const t = lvAdd(`<div class="lv-m lv-orb"><img src="assets/meet-orb.webp" alt=""><div class="lv-b"><div class="lv-dots"><i></i><i></i><i></i></div></div></div>`);
+    if (!(await lvWait(900, my))) return null;
+    $('.lv-b', t).innerHTML = html; return t;
+  }
+  async function lvRun(mode, byUser) {
+    const my = ++lvToken; lvBusy = true; lvReset();
+    lvPhone.dataset.state = 'live'; lvBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    if (mode === 'photo') {
+      // the photo flow uses the product's own WhatsApp example
+      lvAdd(`<div class="lv-m lv-photo"><img src="assets/lv-bowl.webp" alt="A bowl of salad and vegetables" width="360" height="456"><span class="lv-you">Lunch</span></div>`);
+      if (!(await lvWait(900, my))) return;
+      if (!(await lvOrbSays('Meal saved: veg bowl, about 600 kcal. Good protein and fibre.', my))) return;
+      if (!(await lvWait(900, my))) return;
+      lvAdd(`<div class="lv-m lv-rec"><span class="ic">${svg('check')}</span><span><b>Lunch logged</b><small>Veg bowl · 600 kcal</small></span></div>`);
+    } else {
+      let text = LV_LANGS[0][1];
+      if (mode === 'voice') {
+        const [lang, said] = LV_LANGS[lvLang % LV_LANGS.length]; lvLang++; text = said;
+        lvPhone.classList.add('listening');
+        lvAdd(`<span class="lv-lang">${lang}</span>`);
+        const b = lvAdd(`<div class="lv-m lv-you"><div class="lv-voice">${svg('mic')}<span class="lv-wave">${Array.from({ length: 16 }, (_, j) => `<i style="height:${30 + Math.abs(Math.sin(j * 1.7)) * 70}%;animation-delay:${-j * .07}s"></i>`).join('')}</span><span class="lv-dur">0:03</span></div><span class="lv-tx"></span></div>`);
+        if (!(await lvWait(1100, my))) return;
+        if (!(await lvType($('.lv-tx', b), said, my, 42))) return;
+        lvPhone.classList.remove('listening');
+      } else {
+        const b = lvAdd(`<div class="lv-m lv-you"><span class="lv-tx"></span></div>`);
+        if (!(await lvType($('.lv-tx', b), text, my, 38))) return;
+      }
+      if (!(await lvWait(500, my))) return;
+      const ask = await lvOrbSays(`Just to confirm, when did you have this?<div class="lv-chips"><button class="lv-chip" type="button">Now</button><button class="lv-chip" type="button">Around lunch</button><button class="lv-chip" type="button">Another time</button></div>`, my);
+      if (!ask) return;
+      // wait for the visitor's answer; if this is the autoplay, pick "Now"
+      const chips = $$('.lv-chip', ask);
+      const picked = await new Promise(res => {
+        chips.forEach(c => c.addEventListener('click', () => res(c), { once: true }));
+        setTimeout(() => res(chips[0]), byUser ? 9000 : 2300);
+      });
+      if (my !== lvToken) return;
+      picked.classList.add('sel'); chips.forEach(c => { c.disabled = true; });
+      if (!(await lvWait(500, my))) return;
+      lvAdd(`<div class="lv-m lv-you">${picked.textContent}</div>`);
+      if (!(await lvWait(700, my))) return;
+      lvAdd(`<div class="lv-m lv-rec"><span class="ic">${svg('check')}</span><span><b>Record updated</b><small>Snack · Orange · 125 kcal</small></span></div>`);
+    }
+    if (!(await lvWait(byUser ? 6000 : 3200, my))) return;
+    lvReset(); lvPhone.dataset.state = 'idle'; lvBusy = false; lvIdleSince = performance.now();
+  }
+  lvBtns.forEach(b => b.addEventListener('click', () => { lvUser = performance.now(); lvRun(b.dataset.mode, true); }));
+
+  // autoplay: when the phone is on screen and nobody has touched it for a while, run the next demo
+  const LV_ORDER = ['voice', 'photo', 'text'];
+  function lvLoop(now) {
+    requestAnimationFrame(lvLoop);
+    const r = lvPhone.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight && getComputedStyle(lvStep).visibility !== 'hidden';
+    if (!vis) { if (lvBusy && !lvUser) { lvToken++; lvReset(); lvPhone.dataset.state = 'idle'; lvBusy = false; } lvIdleSince = now; return; }
+    if (reduce || lvBusy) return;
+    if (now - lvIdleSince > 2400 && now - lvUser > 8000) { lvUser = 0; lvRun(LV_ORDER[lvMode++ % LV_ORDER.length], false); }
+  }
+  requestAnimationFrame(lvLoop);
+
+  /* ---------- adapt: Orb re-plans the day, in the same phone ---------- */
+  const adPhone = $('.ad-phone'), adChat = $('.ad-chat', adPhone), adStep = adPhone.closest('.step');
+  const adPrompts = $$('.ad-prompt', adPhone), adInput = $('.ad-input', adPhone), adField = $('.ad-field', adPhone);
+  let adToken = 0, adBusy = false, adUser = 0, adNext = 0, adIdleSince = performance.now();
+  const adWait = (ms, my) => new Promise(res => setTimeout(() => res(my === adToken), reduce ? Math.min(ms, 60) : ms));
+  const adAdd = html => { const d = document.createElement('div'); d.innerHTML = html.trim(); const el = d.firstChild; adChat.appendChild(el); return el; };
+  const orbCard = html => adAdd(`<div class="lv-m lv-orb"><div class="lv-b">${html}</div></div>`);
+  const youSay = t => adAdd(`<div class="lv-m lv-you">${t}</div>`);
+  async function adSend(text, my) {                                       // type into the field, then send
+    adField.classList.add('typing'); adInput.classList.add('ready');
+    const g = graphemes(text);
+    for (let i = 1; i <= g.length; i++) { if (my !== adToken) return false; adField.textContent = g.slice(0, i).join(''); if (!reduce) await new Promise(r => setTimeout(r, 28)); }
+    if (!(await adWait(350, my))) return false;
+    adField.textContent = 'Message Orb'; adField.classList.remove('typing'); adInput.classList.remove('ready');
+    youSay(text); return true;
+  }
+  async function adWork(title, sub, ms, my) {                            // "Connected 7 health signals" while Orb works
+    const n = adAdd(`<div class="lv-m ap-note working"><b>${title}</b><small>${sub}</small></div>`);
+    if (!(await adWait(ms, my))) return false;
+    n.classList.remove('working'); return true;
+  }
+  const FLOWS = {
+    async meeting(my, byUser) {
+      if (!(await adSend('A meeting just came up. I can’t do the full workout today.', my))) return;
+      if (!(await adWork('Checked today’s plan', 'Worked across your plan in 1.4s', 1300, my))) return;
+      const ask = orbCard(`No problem. Want a shorter 15-minute session tonight, or move it to tomorrow?<div class="lv-chips"><button class="lv-chip" type="button" data-c="short">Make it 15 min</button><button class="lv-chip" type="button" data-c="move">Move to tomorrow</button></div>`);
+      const chips = $$('.lv-chip', ask);
+      const picked = await new Promise(res => { chips.forEach(c => c.addEventListener('click', () => res(c), { once: true })); setTimeout(() => res(chips[0]), byUser ? 9000 : 2600); });
+      if (my !== adToken) return;
+      picked.classList.add('sel'); chips.forEach(c => { c.disabled = true; });
+      if (!(await adWait(450, my))) return;
+      youSay(picked.textContent);
+      if (!(await adWork('Planning', 'Worked across your plan in 0.9s', 1100, my))) return;
+      if (picked.dataset.c === 'short') orbCard(`Done. Tonight is now a 15-minute session, and your week still has 3 workout days.<span class="ap-plan"><i>✓</i>Today · 15 min</span>`);
+      else orbCard(`Done. Today becomes a rest day and the session moves to tomorrow.<span class="ap-plan"><i>✓</i>Tomorrow · Full body · 25 min</span>`);
+    },
+    async sleep(my) {
+      orbCard('Good morning. Your sleep was 1 hour lower than usual and your resting heart rate is slightly elevated.');
+      if (!(await adWait(1200, my))) return;
+      if (!(await adSend('What could be causing it?', my))) return;
+      if (!(await adWork('Connected 7 health signals', 'Worked across your health data in 3.2s', 1500, my))) return;
+      orbCard('Late dinner and low recovery yesterday are the most likely reasons.');
+      if (!(await adWait(1300, my))) return;
+      if (!(await adSend('What should I do today?', my))) return;
+      if (!(await adWork('Planning', 'Worked across your health data in 3.2s', 1400, my))) return;
+      orbCard('Try a lighter workout, 2.5 L of water and finish dinner before 8:30 PM.');
+    }
+  };
+  async function adRun(flow, byUser) {
+    const my = ++adToken; adBusy = true; adChat.textContent = '';
+    adField.textContent = 'Message Orb'; adField.classList.remove('typing'); adInput.classList.remove('ready');
+    adPrompts.forEach(p => p.classList.toggle('on', p.dataset.flow === flow));
+    await FLOWS[flow](my, byUser);
+    if (my !== adToken) return;
+    await adWait(byUser ? 7000 : 3600, my);
+    if (my !== adToken) return;
+    adBusy = false; adIdleSince = performance.now(); adPrompts.forEach(p => p.classList.remove('on'));
+  }
+  adPrompts.forEach(p => p.addEventListener('click', () => { adUser = performance.now(); adRun(p.dataset.flow, true); }));
+  function adLoop(now) {
+    requestAnimationFrame(adLoop);
+    const r = adPhone.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight && getComputedStyle(adStep).visibility !== 'hidden';
+    if (!vis) { if (adBusy && now - adUser > 8000) { adToken++; adBusy = false; } adIdleSince = now; return; }
+    if (reduce || adBusy) return;
+    if (now - adIdleSince > 900 && now - adUser > 8000) { adRun(['meeting', 'sleep'][adNext++ % 2], false); }
+  }
+  requestAnimationFrame(adLoop);
+
+  /* ---------- train: the AI trainer view, driven by the tracked clip ---------- */
+  const tbFrame = $('.tb-frame'), tbVideo = $('.tb-video', tbFrame), tbStep = tbFrame.closest('.step');
+  const tbBr = $('.tb-brackets', tbFrame), tbTarget = $('.tb-target', tbFrame), tbJ = $('.tb-joints', tbFrame);
+  const tbTrack = $('.tb-track', tbFrame), tbTLabel = $('.tb-tlabel', tbFrame), tbGood = $('.tb-good', tbFrame);
+  const tbReps = $('.tb-reps', tbFrame), tbRoll = $('.tb-roll', tbFrame), tbSetBar = $('.tb-sets i.cur', tbFrame), tbSetL = $('.tb-setl', tbFrame);
+  const tbJoints = Array.from({ length: 6 }, (_, k) => { const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.setAttribute('width', 18); r.setAttribute('height', 18); r.setAttribute('rx', 3); if (k >= 4) r.setAttribute('class', 'w'); tbJ.appendChild(r); return r; });
+  // the clip is the last three reps of the final set; arms reach full extension here (from the tracked pose)
+  const TB_REPS = [3.2, 6.1, 9.4], TB_LOG = 12.6, TB_NEXT = 13.4;
+  let TBD = null, tbShown = -1;
+  fetch('assets/train-box.json').then(r => r.json()).then(d => { TBD = d; }).catch(() => {});
+  function tbPlace(el, x, y) { el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; }
+  function tbFrameDraw() {
+    if (!TBD) return;
+    const t = tbVideo.currentTime || 0, f = TBD.f[Math.min(TBD.f.length - 1, Math.round(t * TBD.fps))];
+    const W = 720, H = 960, fw = tbFrame.clientWidth, fh = tbFrame.clientHeight;
+    // corner brackets around the body (they start wide and lock on at the top of each loop)
+    const lock = clamp(t / .7, 0, 1), grow = (1 - lock) * .06;
+    let [x0, y0, x1, y1] = [f[0] - grow, f[1] - grow, f[2] + grow, Math.min(f[3], .97) + grow];
+    y0 = Math.max(y0 - .045, .015);                                       // leave room for his hair
+    const X0 = x0 * W, Y0 = y0 * H, X1 = x1 * W, Y1 = y1 * H, L = 26;
+    tbBr.setAttribute('d', `M${X0},${Y0 + L} V${Y0} H${X0 + L} M${X1 - L},${Y0} H${X1} V${Y0 + L} M${X1},${Y1 - L} V${Y1} H${X1 - L} M${X0 + L},${Y1} H${X0} V${Y1 - L}`);
+    tbBr.style.opacity = (.35 + lock * .65).toFixed(2);
+    // squares on shoulders, elbows and wrists
+    tbJoints.forEach((r, k) => { r.setAttribute('x', f[4 + k * 2] * W - 9); r.setAttribute('y', f[5 + k * 2] * H - 9); });
+    // the target zone above the head — both wrists inside means full extension
+    const tx0 = f[16], ty0 = Math.max(f[17], .02), tx1 = f[18], ty1 = f[19];
+    tbTarget.setAttribute('x', tx0 * W); tbTarget.setAttribute('y', ty0 * H); tbTarget.setAttribute('width', (tx1 - tx0) * W); tbTarget.setAttribute('height', Math.max(0, (ty1 - ty0) * H));
+    tbFrame.classList.toggle('hit', !!f[20] && t < 11);
+    const tOn = t < 11.2 ? '1' : '0'; tbTarget.style.opacity = tOn; tbTLabel.style.opacity = tOn;   // the target retires once the set is done
+    // labels ride along with the boxes
+    tbPlace(tbTrack, Math.max(8, x0 * fw - tbTrack.offsetWidth - 10), (y0 + (y1 - y0) * .42) * fh);
+    tbPlace(tbTLabel, tx1 * fw + 8, ty0 * fh + 4);
+    tbPlace(tbGood, tx1 * fw + 8, ty0 * fh + 4 + tbTLabel.offsetHeight + 6);
+    // reps, sets, the log and what comes next
+    const n = TB_REPS.filter(x => t >= x).length, reps = 9 + n;
+    if (reps !== tbShown) {
+      const up = reps > tbShown && tbShown >= 0; tbShown = reps;
+      tbRoll.innerHTML = `<b class="tb-cur${up ? ' in' : ''}">${reps}</b>`;
+    }
+    tbSetBar.style.setProperty('--sp', (reps / 12).toFixed(3));
+    const done = reps >= 12; tbReps.classList.toggle('done', done); tbSetL.textContent = done ? 'Set 3 of 3 · done' : 'Set 3 of 3';
+    tbFrame.classList.toggle('logged', t >= TB_LOG); tbFrame.classList.toggle('next', t >= TB_NEXT);
+  }
+  function tbLoop() {
+    requestAnimationFrame(tbLoop);
+    const r = tbFrame.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight && getComputedStyle(tbStep).visibility !== 'hidden';
+    if (!reduce) { if (vis && tbVideo.paused) { const p = tbVideo.play(); if (p && p.catch) p.catch(() => {}); } else if (!vis && !tbVideo.paused) tbVideo.pause(); }
+    if (vis) tbFrameDraw();
+  }
+  requestAnimationFrame(tbLoop);
+  tbVideo.addEventListener('loadeddata', tbFrameDraw);
+
+  /* ---------- follow-up: a deck of four cards — feedback → memory → next step → expert, scrubbed by scroll ---------- */
+  const fuStep = $('.s-fu'), fuScene = $('.fu-scene', fuStep), fuCards = $$('.fx-card', fuStep);
+  const fuSts = $$('.fu-st', fuStep), fuOpts = $$('.fu-opt', fuStep), fuCs = $$('.fu-c', fuStep), fuMins = $$('.fx-m', fuStep);
+  const fuTypes = {}; $$('.fu-type', fuStep).forEach(el => { fuTypes[el.dataset.t] = el; });
+  const fxLoad = $('.fx-load', fuStep), fxProg = $('.fx-prog', fuStep), fxNew = $('.fx-mem li.new', fuStep), fxDays = $('.fx-days', fuStep);
+  // what Orb hears, remembers and proposes, for each answer to "How did today's workout feel?"
+  const FU = {
+    long:  { note: 'Felt long for a workday',          mem: 'Shorter sessions fit your busy weekdays', ask: 'Shorter weekday sessions?', yes: 'Shorter',   to: 15 },
+    right: { note: 'Good pace, I can keep this up',    mem: 'This session length works for you',      ask: 'Keep this plan?',            yes: 'Keep it',   to: 25 },
+    easy:  { note: 'Felt easy, I could do a bit more', mem: 'You’re ready for a little more',      ask: 'A little more next week?',  yes: 'Add 5 min', to: 30 }
+  };
+  let fuChoice = 'long', fuUserChoice = false, fuT = 0, fuS = 0, fuAuto = 0, fuLast = performance.now(), fuLp = 0;
+  const fsub = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
+  const fease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  function fuType(key, text, p) {                                        // a line that writes itself as you scroll
+    const el = fuTypes[key]; if (!el) return; const g = graphemes(text), n = Math.round(p * g.length);
+    el.textContent = g.slice(0, n).join(''); el.style.setProperty('--car', p > 0 && p < 1 ? 1 : 0);
+  }
+  function fuApplyChoice() {
+    const c = FU[fuChoice];
+    fuOpts.forEach(o => o.classList.toggle('sel', o.dataset.v === fuChoice));
+    $('.fu-ask', fuStep).textContent = c.ask; $('.fu-c[data-c="yes"]', fuStep).textContent = c.yes;
+  }
+  function fuFrame(t) {                                                  // t runs 0 → 4 across the four moments
+    const k = Math.min(3, Math.floor(t)), f = t - k, c = FU[fuChoice];
+    const pos = Math.min(3, k + fease(fsub(f, .8, 1)));                  // each card holds, then the deck moves on
+    // the deck: the front card lifts away, the ones behind step forward
+    fuCards.forEach((card, i) => {
+      const d = i - pos;
+      let y, s, o;
+      if (d < 0) { y = d * 46; s = 1 + d * .04; o = clamp(1 + d * 2.2, 0, 1); }
+      else { y = d * 16; s = 1 - d * .05; o = d > 2.2 ? 0 : 1 - d * .28; }
+      card.style.transform = `translateY(${y.toFixed(1)}px) scale(${s.toFixed(3)})`;
+      card.style.opacity = o.toFixed(3); card.style.zIndex = 10 - i;
+      card.style.pointerEvents = Math.abs(d) < .5 ? 'auto' : 'none';
+    });
+    fuSts.forEach((b, i) => { b.classList.toggle('on', i === k); b.querySelector('.fu-ln').style.setProperty('--f', i === k ? f.toFixed(3) : 0); });
+    // 1 · feedback: an answer is picked, then the note types itself
+    if (!fuUserChoice) fuOpts.forEach(o => o.classList.toggle('sel', o.dataset.v === fuChoice && (k > 0 || f > .14)));
+    fuType('note', c.note, k > 0 ? 1 : fsub(f, .28, .72));
+    // 2 · memory: loading, then the new line writes in and is saved
+    const mk = k > 1 ? 1 : k < 1 ? 0 : f;
+    fxProg.style.setProperty('--p', fsub(mk, .04, .36).toFixed(3));
+    fxLoad.classList.toggle('gone', mk > .38);
+    fuCards[1].classList.toggle('k1-loading', mk <= .38);
+    fxNew.classList.toggle('in', mk > .38);
+    fuType('mem', c.mem, fsub(mk, .42, .7));
+    fxNew.classList.toggle('saved', mk > .74);
+    // 3 · next step: minutes count to the new length, then the choice
+    const m = k > 2 ? 1 : k < 2 ? 0 : fease(fsub(f, .12, .5)), mins = Math.round(25 + (c.to - 25) * m);
+    fuMins.forEach(b => { b.textContent = mins; });
+    fxDays.classList.toggle('changed', m >= 1 && c.to !== 25);
+    fuCs.forEach(b => b.classList.toggle('press', b.dataset.c === 'yes' && k === 2 && f > .62 && f < .72));
+    // 4 · expert: connecting, then connected
+    fuCards[3].classList.toggle('connected', k === 3 ? f > .42 : k > 3);
+  }
+  // scroll sets a target; the frame loop eases toward it (phones play it on a timer)
+  function fuSet(lp) { fuLp = lp; }
+  function fuLoop(now) {
+    requestAnimationFrame(fuLoop);
+    const dt = Math.min(64, now - fuLast); fuLast = now;
+    const r = fuScene.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight && getComputedStyle(fuStep).visibility !== 'hidden';
+    if (!vis) return;
+    if (desktop.matches) fuT = fuLp * 4.2;
+    else if (!reduce) { fuAuto += dt / 4600; fuT = fuAuto % 4.4; }
+    else fuT = 3.6;
+    fuS += (fuT - fuS) * (reduce ? 1 : 1 - Math.exp(-dt / 150));
+    fuFrame(Math.min(4, fuS));
+  }
+  fuOpts.forEach(o => o.addEventListener('click', () => { fuChoice = o.dataset.v; fuUserChoice = true; fuApplyChoice(); }));
+  fuSts.forEach((b, i) => b.addEventListener('click', () => {
+    if (desktop.matches && typeof jumpToStep === 'function') jumpToStep(3, i / 4.2 + .02); else fuAuto = i + .02;
+  }));
+  fuApplyChoice(); fuFrame(0); requestAnimationFrame(fuLoop);
+
+  /* ---------- sticky story engine ---------- */
+  const story = $('.story'), steps = $$('.step'), railItems = $$('.rail li');
+  const bones = $$('.pose .bone'), joints = $$('.pose .joints circle'), count = $('.reps .count'), repBar = $('.reps .bar i');
+  const lcards = $$('.lcard');
+  let lastIdx = -1;
+
+  function setTrain(lp) {
+    const p = clamp(lp * 1.7, 0, 1);
+    bones.forEach((b, k) => b.style.strokeDashoffset = 1 - clamp(p * 1.3 - k * .12, 0, 1));
+    joints.forEach((j, k) => j.classList.toggle('on', p > k / joints.length * .9));
+    const n = Math.min(12, Math.floor(clamp((lp - .15) / .7, 0, 1) * 12.99));
+    if (count) count.textContent = n; if (repBar) repBar.style.width = (n / 15 * 100) + '%';
+  }
+
+  // steps can ask for more scroll than others (data-w); Assess plays a whole workspace demo
+  const SW = steps.map(s => +(s.dataset.w || 1)), SWSUM = SW.reduce((a, b) => a + b, 0), SWST = SW.map((_, k) => SW.slice(0, k).reduce((a, b) => a + b, 0));
+  function storyFrame() {
+    if (!desktop.matches) return;
+    const r = story.getBoundingClientRect(), len = story.offsetHeight - innerHeight;
+    const T = clamp(-r.top / len, 0, .9999) * SWSUM;
+    let idx = 0; while (idx < steps.length - 1 && T >= SWST[idx + 1]) idx++;
+    const lp = (T - SWST[idx]) / SW[idx];
+    fuSet(idx === 3 ? lp : idx > 3 ? 1 : 0);
+    if (idx !== lastIdx) { steps.forEach((s, k) => s.classList.toggle('active', k === idx)); lastIdx = idx; }
+    railItems.forEach((li, k) => { li.style.setProperty('--f', k < idx ? 1 : k === idx ? lp : 0); li.classList.toggle('cur', k === idx); });
+    steps.forEach((s, k) => {
+      $$('.at', s).forEach(el => { const on = k < idx || (k === idx && lp >= +el.dataset.at); if (on && !el.classList.contains('on')) onItem(el); else if (!on && el.classList.contains('on') && k > idx) el.classList.remove('on'); else if (!on && k === idx) el.classList.remove('on'); });
+    });
+    if (idx === 2) setTrain(lp); else setTrain(idx > 2 ? 1 : 0);
+    let cur = -1; lcards.forEach((c, k) => { if (c.classList.contains('on')) cur = k; }); lcards.forEach((c, k) => c.classList.toggle('cur', k === cur && idx === 3));
+  }
+  function jumpToStep(k, lp = .08) {
+    const len = story.offsetHeight - innerHeight, top = story.getBoundingClientRect().top + scrollY;
+    scrollTo({ top: top + (SWST[k] + lp * SW[k]) / SWSUM * len, behavior: 'smooth' });
+  }
+  railItems.forEach(li => li.addEventListener('click', () => { const k = +li.dataset.go; jumpToStep(k, k === 0 ? .02 : .08); }));
+
+  function setupStoryMode() {
+    if (desktop.matches) { $$('.step .at').forEach(el => ioAt.unobserve(el)); lastIdx = -1; storyFrame(); }
+    else { steps.forEach(s => s.classList.add('active')); setTrain(1); $$('.step .at').forEach(el => ioAt.observe(el)); }
+  }
+  desktop.addEventListener('change', setupStoryMode);
+  setupStoryMode();
+
+  /* ---------- on WhatsApp: a short day with Orb plays in the phone while it is on screen, then starts again ---------- */
+  const waDev = $('.wa-dev');
+  if (waDev) {
+    const waStage = $('.wa-stage'), waChat = $('.wa-chat', waDev), waFeed = $('.wa-feed', waDev);
+    const tick2 = '<i class="i fi fi-sr-check-double"></i>';
+    // o: 1 = from Orb (types first). gap: ms before this item.
+    const SEQ = [
+      { day: 'TODAY', gap: 300 },
+      { o: 1, t: '7:00', h: 'Good morning! Here’s your day.', gap: 500 },
+      { o: 1, t: '7:00', card: ['dumbbell', 'Lower body · 25 min', 'No equipment · 6:30 PM'], h: 'And a 10-minute walk after lunch.', gap: 900 },
+      { o: 0, t: '7:02', h: 'Sounds good', gap: 1300 },
+      { o: 0, t: '1:15', pic: 'assets/lv-bowl.webp', h: 'Lunch', gap: 1700 },
+      { o: 1, t: '1:15', h: 'Logged: veg bowl, about 600 kcal and 32 g protein. Nice balance.', gap: 900 },
+      { o: 1, t: '6:30', h: 'Your lower-body workout is ready. Start now?', btns: ['Start now', 'Move to 8 PM'], gap: 1800 },
+      { o: 0, t: '6:31', h: 'Move to 8 PM', pick: 1, gap: 1600 },
+      { o: 1, t: '6:31', h: 'Done. I’ll remind you at 8.', gap: 900 }
+    ];
+    const TYPE = 900, HOLD = 4200;
+    function waHTML(m) {
+      if (m.day) return null;
+      const tm = `<span class="wa-tm">${m.t}${m.o ? '' : tick2}</span>`;
+      if (m.pic) return `<div class="wa-b pic"><img src="${m.pic}" alt="" width="360" height="456"><span class="wa-cap">${m.h}</span>${tm}</div>`;
+      const card = m.card ? `<span class="wa-card"><span class="ic">${svg(m.card[0])}</span><span><b>${m.card[1]}</b><small>${m.card[2]}</small></span></span>` : '';
+      const btns = m.btns ? `<div class="wa-qr">${m.btns.map(b => `<span>${b}</span>`).join('')}</div>` : '';
+      return `<div class="wa-b">${card}${m.h}${tm}</div>${btns}`;
+    }
+    function waAdd(m) {
+      if (m.day) { waFeed.insertAdjacentHTML('beforeend', `<span class="wa-day">${m.day}</span>`); return; }
+      const el = document.createElement('div'); el.className = 'wa-m' + (m.o ? '' : ' me'); el.innerHTML = waHTML(m); waFeed.appendChild(el);
+      if (m.pick != null) { const qs = $$('.wa-qr span', waFeed); if (qs[m.pick]) qs[m.pick].classList.add('pick'); }
+    }
+    let waTyping = null;
+    function waType(on) {
+      if (on && !waTyping) { waTyping = document.createElement('div'); waTyping.className = 'wa-m'; waTyping.innerHTML = '<div class="wa-b wa-typing"><i></i><i></i><i></i></div>'; waFeed.appendChild(waTyping); }
+      if (!on && waTyping) { waTyping.remove(); waTyping = null; }
+    }
+    // the chat area ends where the section cuts the phone off
+    function waFit() {
+      const sr = waStage.getBoundingClientRect(), cr = waChat.getBoundingClientRect();
+      waChat.style.setProperty('--ch', Math.max(160, sr.bottom - cr.top - 6) + 'px');
+    }
+    waFit(); addEventListener('resize', waFit);
+    // a clock that only runs while the phone is on screen
+    let i = 0, t = 0, phase = 'gap', last = performance.now();
+    function waLoop(now) {
+      requestAnimationFrame(waLoop);
+      const dt = Math.min(64, now - last); last = now;
+      const r = waStage.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight * .85) return;
+      t += dt;
+      if (i >= SEQ.length) {                                  // hold the finished chat, fade it, start over
+        if (phase !== 'end') { phase = 'end'; t = 0; }
+        if (t > HOLD && !waFeed.classList.contains('out')) waFeed.classList.add('out');
+        if (t > HOLD + 600) { waFeed.innerHTML = ''; waFeed.classList.remove('out'); i = 0; t = 0; phase = 'gap'; }
+        return;
+      }
+      const m = SEQ[i];
+      if (phase === 'gap' && t >= m.gap) { t = 0; phase = m.o ? 'type' : 'show'; if (m.o) waType(true); }
+      if (phase === 'type' && t >= TYPE) { t = 0; phase = 'show'; }
+      if (phase === 'show') { waType(false); waAdd(m); i++; t = 0; phase = 'gap'; }
+    }
+    if (reduce) SEQ.forEach(waAdd);
+    else requestAnimationFrame(waLoop);
+  }
+
+  /* ---------- health apps: a logo that is not in assets/logos yet shows its initials ---------- */
+  $$('.app-logo img').forEach(im => {
+    const miss = () => im.parentNode.classList.add('none');
+    if (im.complete && !im.naturalWidth) miss(); else im.addEventListener('error', miss);
+  });
+
+  const clTeam = $('.cl-team'), clDocs = clTeam ? $$('.cl-doc', clTeam) : [];
+
+  /* ---------- the scroll loop ---------- */
+  let ticking = false;
+  function frame() {
+    ticking = false;
+    const y = scrollY, h = document.documentElement.scrollHeight - innerHeight;
+    bar.style.setProperty('--sp', h > 0 ? y / h : 0);
+    nav.classList.toggle('scrolled', y > 30);
+    // the nav takes its tone from whatever section sits under it
+    const probe = nav.offsetHeight / 2; let tone = 'dark';
+    navSecs.forEach(sec => { const r = sec.getBoundingClientRect(); if (r.top <= probe && r.bottom > probe) tone = sec.dataset.nav; });
+    if (nav.dataset.tone !== tone) {
+      nav.dataset.tone = tone;
+      // one logo, two artworks: white on dark sections, the full-colour lockup on light ones
+      const lg = $('.brand .lg');
+      if (lg) { lg.classList.add('swap'); clearTimeout(frame.lgT); frame.lgT = setTimeout(() => {   // read the tone when the swap lands, so quick flips never leave the wrong logo
+        lg.src = nav.dataset.tone === 'dark' ? 'assets/nav-logo-light.webp' : 'assets/nav-logo-dark.webp'; lg.classList.remove('swap'); }, 180); }
+    }
+    let on = -1; secs.forEach((s, k) => { if (s && s.getBoundingClientRect().top < innerHeight * .45) on = k; });
+    if (on !== frame.on) {
+      frame.on = on; links.forEach((a, k) => a.classList.toggle('on', k === on));
+      if (navInd) { if (on < 0) navInd.style.opacity = 0; else { const l = links[on]; navInd.style.opacity = 1; navInd.style.width = l.offsetWidth + 'px'; navInd.style.transform = `translateX(${l.offsetLeft}px)`; } }
+    }
+    // doctors: the two portraits drift at different speeds as the section passes
+    if (clTeam && desktop.matches && !reduce) {
+      const cr = clTeam.getBoundingClientRect();
+      if (cr.bottom > 0 && cr.top < innerHeight) { const p = clamp((innerHeight - cr.top) / (innerHeight + cr.height), 0, 1) - .5; clDocs[0].style.setProperty('--py', (p * 28).toFixed(1) + 'px'); clDocs[1].style.setProperty('--py', (p * -64).toFixed(1) + 'px'); }
+    }
+    storyFrame();
+  }
+  const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } };
+  addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll);
+  frame();
+
+  if (reduce) { $$('.at').forEach(el => onItem(el)); setTrain(1); }
+})();

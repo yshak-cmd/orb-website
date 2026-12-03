@@ -420,6 +420,137 @@
   $('.m-fwd').addEventListener('click', () => goM(mCur + 1));
   $('.m-prev').addEventListener('click', () => goM(mCur - 1));
 
+  /* ---------- connect: health data lands on a ring round Orb one source at a time, each showing a card of
+     what it brings; once all eight are in, the heading hands over and the plan slides out beside Orb.
+     Everything is a function of scroll progress, so it plays the same forwards and backwards ---------- */
+  (() => {
+    const sec = $('.sync'); if (!sec) return;
+    const track = $('.sync-track', sec), stage = $('.sync-stage', sec), head = $('.sync-head', stage), hA = $('.sync-a', stage), hB = $('.sync-b', stage);
+    const ring = $('.sync-ring', stage), core = $('.sync-core', stage), srcs = $$('.sync-src', stage), cards = $$('.sync-card', stage);
+    const plan = $('.sync-plan', stage), rows = $$('.sp-row', plan), N = srcs.length;
+
+    const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
+    const out3 = x => 1 - Math.pow(1 - x, 3);
+    const io3 = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    const back = x => 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const px = v => v.toFixed(1) + 'px';
+
+    // the timeline, 0 → 1 across the pinned scroll. Sources arrive at the bottom right and fill the ring anticlockwise
+    const T = { ring: [0, .04], src0: .045, step: .074, pop: .03, swapOut: [.655, .69], swapIn: [.69, .725], gather: [.655, .77], spin: [.655, 1],
+                plan: [.72, .82], row0: .765, rowStep: .03 };
+    const angle0 = i => (45 - 45 * i) * Math.PI / 180;
+
+    let G = null;
+    function measure() {
+      const W = stage.clientWidth, H = stage.clientHeight, mob = W < 761, ts = mob ? 46 : 56;
+      const hb = el => head.offsetTop + el.offsetTop + el.offsetHeight;
+      let r0, cx0, cy0, cw, gapC;
+      if (mob) {
+        cw = W - 32; cards.forEach(c => c.style.setProperty('--cw', cw + 'px'));
+        const cmax = Math.max(...cards.map(c => c.offsetHeight)), cardTop = H - cmax - 16;
+        const top = hb(hA) + 18, region = cardTop - 12 - top;
+        r0 = clamp(region / 2 - ts / 2 - 2, 62, W * .32); cx0 = W / 2; cy0 = top + region / 2; gapC = 0;
+      } else {
+        const top = hb(hA) + 30, avail = H - top - 30;
+        r0 = clamp(Math.min(avail / 2 - ts / 2 - 4, W * .125), 96, 172); cx0 = W / 2; cy0 = top + avail / 2;
+        gapC = Math.max(44, W * .035);
+        cw = clamp(W / 2 - r0 - ts / 2 - gapC - 28, 240, 340); cards.forEach(c => c.style.setProperty('--cw', cw + 'px'));
+      }
+      const ch = cards.map(c => c.offsetHeight);
+      // the closing layout: Orb and its ring beside the plan (above it on phones)
+      const pw = mob ? W - 32 : Math.min(440, W * .37);
+      plan.style.setProperty('--pw', pw + 'px');
+      const ph = plan.offsetHeight;
+      let r1, cx1, cy1, plx, ply, ps = 1;
+      if (mob) {
+        plx = 16; ply = H - ph - 16;
+        const gTop = hb(hB) + 12, gap = ply - gTop;
+        r1 = clamp(gap / 2 - ts * .4 - 6, 34, Math.min(W * .2, 80)); cx1 = W / 2; cy1 = gTop + gap / 2;
+      } else {
+        r1 = Math.min(r0 * .88, 150);
+        const gap = Math.max(64, W * .06), comp = 2 * r1 + ts + gap + pw;
+        cx1 = (W - comp) / 2 + r1 + ts / 2; cy1 = cy0;
+        // short screens: the plan shrinks a little rather than run into the heading
+        const room = H - 20 - (hb(hB) + 22); ps = Math.min(1, room / ph);
+        plx = cx1 + r1 + ts / 2 + gap; ply = Math.max(hb(hB) + 22, Math.min(cy1 - ph * ps / 2, H - ph * ps - 20));
+      }
+      stage.style.setProperty('--ts', ts + 'px'); stage.style.setProperty('--r', r0 + 'px');
+      core.style.setProperty('--gd', (r0 * 2.1).toFixed(1) + 'px');   // the sphere itself fills about half the ring
+      G = { H, mob, ts, r0, cx0, cy0, cw, ch, gapC, top: hb(hA) + 16, r1, cx1, cy1, plx, ply, ps };
+    }
+
+    function frame(p) {
+      if (!G) measure();
+      const { H, mob, ts, r0, cx0, cy0, cw, ch, gapC, top, r1, cx1, cy1, plx, ply, ps } = G;
+      const g = io3(seg(p, ...T.gather));
+      const cx = lerp(cx0, cx1, g), cy = lerp(cy0, cy1, g), r = lerp(r0, r1, g), k = r / r0;
+
+      // the heading hands over once every source is in
+      const ho = seg(p, ...T.swapOut), hi = out3(seg(p, ...T.swapIn));
+      hA.style.opacity = (1 - ho).toFixed(3); hA.style.transform = `translateY(${(-12 * ho).toFixed(1)}px)`;
+      hB.style.opacity = hi.toFixed(3); hB.style.transform = `translateY(${(12 * (1 - hi)).toFixed(1)}px)`;
+      const second = p >= T.swapIn[0];
+      if (hA.inert !== second) { hA.inert = second; hB.inert = !second; }
+
+      // the ring opens round Orb, then everything gathers toward the plan
+      const ra = out3(seg(p, ...T.ring));
+      ring.style.opacity = ra.toFixed(3);
+      ring.style.transform = `translate(${px(cx)}, ${px(cy)}) scale(${((.72 + .28 * ra) * k).toFixed(4)})`;
+      core.style.transform = `translate(${px(cx)}, ${px(cy)}) scale(${k.toFixed(4)})`;
+
+      const spin = seg(p, ...T.spin) * 32 * Math.PI / 180;
+      srcs.forEach((li, i) => {
+        const a0 = T.src0 + i * T.step, next = i < N - 1 ? a0 + T.step : T.swapOut[0];
+        const app = seg(p, a0, a0 + T.pop);
+        // newest source: full size with its card; the ones before it settle back, quieter
+        // (one card at a time: the old one is gone before the next fades in)
+        const v = out3(seg(p, a0 + .004, a0 + .024)) * (1 - seg(p, next - .014, next + .001));
+        const ang = angle0(i) + spin, x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
+        const sc = (.3 + .7 * back(app)) * lerp(mob ? .8 : .76, 1, v) * (1 - .06 * g);
+        li.style.opacity = Math.min(1, app * 1.8).toFixed(3);
+        li.style.transform = `translate(${px(x)}, ${px(y)}) scale(${sc.toFixed(4)})`;
+        li.style.setProperty('--a', v.toFixed(3));
+        li.style.setProperty('--io', lerp(.42, 1, Math.max(v, seg(p, ...T.swapOut))).toFixed(3));
+
+        const card = cards[i];
+        if (v <= 0) { if (card.style.visibility !== 'hidden') { card.style.visibility = 'hidden'; card.style.opacity = 0; } return; }
+        card.style.visibility = 'visible'; card.style.opacity = v.toFixed(3);
+        let cxp, cyp;
+        if (mob) { cxp = 16; cyp = H - ch[i] - 16 + 14 * (1 - v); }
+        else {
+          // beside the ring, on the side its source landed (top and bottom ones go right), level with it
+          const right = Math.cos(angle0(i)) > -.2, edge = r + ts / 2 + gapC;
+          cxp = right ? cx + edge + 14 * (1 - v) : cx - edge - cw - 14 * (1 - v);
+          cyp = clamp(y - ch[i] / 2, top, H - ch[i] - 20);
+        }
+        card.style.transform = `translate(${px(cxp)}, ${px(cyp)}) scale(${(.96 + .04 * v).toFixed(4)})`;
+      });
+
+      // the plan slides out beside Orb, its steps one after another
+      const pl = out3(seg(p, ...T.plan));
+      plan.style.opacity = pl.toFixed(3); plan.style.pointerEvents = pl > .9 ? 'auto' : 'none';
+      plan.style.filter = pl < 1 ? `blur(${(8 * (1 - pl)).toFixed(2)}px)` : '';
+      plan.style.transform = mob ? `translate(${plx}px, ${px(ply + 40 * (1 - pl))})` : `translate(${px(plx + 56 * (1 - pl))}, ${px(ply)}) scale(${ps.toFixed(4)})`;
+      rows.forEach((row, j) => {
+        const a = T.row0 + j * T.rowStep, w = out3(seg(p, a, a + .06));
+        row.style.opacity = w.toFixed(3); row.style.transform = `translateY(${(12 * (1 - w)).toFixed(1)}px)`;
+      });
+    }
+
+    const progress = () => { const b = track.getBoundingClientRect(); return clamp(-b.top / (b.height - innerHeight), 0, 1); };
+    let vis = false, last = -1;
+    new IntersectionObserver(([e]) => { vis = e.isIntersecting; }, { rootMargin: '300px 0px' }).observe(track);
+    (function loop() {
+      requestAnimationFrame(loop);
+      if (!vis) return;
+      const p = reduce ? 1 : progress();
+      if (p !== last || !G) { last = p; frame(p); }
+    })();
+    addEventListener('resize', () => { G = null; last = -1; });
+    if (document.fonts) document.fonts.ready.then(() => { G = null; last = -1; });
+  })();
+
   /* ---------- typed message ---------- */
   function typeOut(card) {
     const t = $('.typed', card); if (!t || t.dataset.go) return; t.dataset.go = 1;

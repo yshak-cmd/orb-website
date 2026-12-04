@@ -443,16 +443,16 @@
 
     let G = null;
     function measure() {
-      const W = stage.clientWidth, H = stage.clientHeight, mob = W < 761, ts = mob ? 46 : 56;
+      const W = stage.clientWidth, H = stage.clientHeight, mob = W < 761, ts = mob ? 46 : 56, lh = mob ? 22 : 26;   // lh: room for the name under the lowest source
       const hb = el => head.offsetTop + el.offsetTop + el.offsetHeight;
       let r0, cx0, cy0, cw, gapC;
       if (mob) {
         cw = W - 32; cards.forEach(c => c.style.setProperty('--cw', cw + 'px'));
         const cmax = Math.max(...cards.map(c => c.offsetHeight)), cardTop = H - cmax - 16;
-        const top = hb(hA) + 18, region = cardTop - 12 - top;
+        const top = hb(hA) + 18, region = cardTop - 12 - top - lh;
         r0 = clamp(region / 2 - ts / 2 - 2, 62, W * .32); cx0 = W / 2; cy0 = top + region / 2; gapC = 0;
       } else {
-        const top = hb(hA) + 30, avail = H - top - 30;
+        const top = hb(hA) + 30, avail = H - top - 30 - lh;
         r0 = clamp(Math.min(avail / 2 - ts / 2 - 4, W * .125), 96, 172); cx0 = W / 2; cy0 = top + avail / 2;
         gapC = Math.max(44, W * .035);
         cw = clamp(W / 2 - r0 - ts / 2 - gapC - 28, 240, 340); cards.forEach(c => c.style.setProperty('--cw', cw + 'px'));
@@ -509,7 +509,10 @@
         const ang = angle0(i) + spin, x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
         const sc = (.3 + .7 * back(app)) * lerp(mob ? .8 : .76, 1, v) * (1 - .06 * g);
         li.style.opacity = Math.min(1, app * 1.8).toFixed(3);
-        li.style.transform = `translate(${px(x)}, ${px(y)}) scale(${sc.toFixed(4)})`;
+        li.style.transform = `translate(${px(x)}, ${px(y)})`;
+        li.style.setProperty('--s', sc.toFixed(4));
+        // every source keeps its name under it, so the ring reads on its own (on phones the names step aside once it shrinks)
+        li.style.setProperty('--lo', (seg(app, .45, 1) * lerp(.62, 1, Math.max(v, seg(p, ...T.swapOut))) * (mob ? 1 - clamp(g * 2.2, 0, 1) : 1)).toFixed(3));
         li.style.setProperty('--a', v.toFixed(3));
         li.style.setProperty('--io', lerp(.42, 1, Math.max(v, seg(p, ...T.swapOut))).toFixed(3));
 
@@ -851,58 +854,6 @@
   }
   requestAnimationFrame(adLoop);
 
-  /* ---------- train: the AI trainer view, driven by the tracked clip ---------- */
-  const tbFrame = $('.tb-frame'), tbVideo = $('.tb-video', tbFrame), tbStep = tbFrame.closest('.step');
-  const tbBr = $('.tb-brackets', tbFrame), tbTarget = $('.tb-target', tbFrame), tbJ = $('.tb-joints', tbFrame);
-  const tbTrack = $('.tb-track', tbFrame), tbTLabel = $('.tb-tlabel', tbFrame), tbGood = $('.tb-good', tbFrame);
-  const tbReps = $('.tb-reps', tbFrame), tbRoll = $('.tb-roll', tbFrame), tbSetBar = $('.tb-sets i.cur', tbFrame), tbSetL = $('.tb-setl', tbFrame);
-  const tbJoints = Array.from({ length: 6 }, (_, k) => { const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.setAttribute('width', 18); r.setAttribute('height', 18); r.setAttribute('rx', 3); if (k >= 4) r.setAttribute('class', 'w'); tbJ.appendChild(r); return r; });
-  // the clip is the last three reps of the final set; arms reach full extension here (from the tracked pose)
-  const TB_REPS = [3.2, 6.1, 9.4], TB_LOG = 12.6, TB_NEXT = 13.4;
-  let TBD = null, tbShown = -1;
-  fetch('assets/train-box.json').then(r => r.json()).then(d => { TBD = d; }).catch(() => {});
-  function tbPlace(el, x, y) { el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; }
-  function tbFrameDraw() {
-    if (!TBD) return;
-    const t = tbVideo.currentTime || 0, f = TBD.f[Math.min(TBD.f.length - 1, Math.round(t * TBD.fps))];
-    const W = 720, H = 960, fw = tbFrame.clientWidth, fh = tbFrame.clientHeight;
-    // corner brackets around the body (they start wide and lock on at the top of each loop)
-    const lock = clamp(t / .7, 0, 1), grow = (1 - lock) * .06;
-    let [x0, y0, x1, y1] = [f[0] - grow, f[1] - grow, f[2] + grow, Math.min(f[3], .97) + grow];
-    y0 = Math.max(y0 - .045, .015);                                       // leave room for his hair
-    const X0 = x0 * W, Y0 = y0 * H, X1 = x1 * W, Y1 = y1 * H, L = 26;
-    tbBr.setAttribute('d', `M${X0},${Y0 + L} V${Y0} H${X0 + L} M${X1 - L},${Y0} H${X1} V${Y0 + L} M${X1},${Y1 - L} V${Y1} H${X1 - L} M${X0 + L},${Y1} H${X0} V${Y1 - L}`);
-    tbBr.style.opacity = (.35 + lock * .65).toFixed(2);
-    // squares on shoulders, elbows and wrists
-    tbJoints.forEach((r, k) => { r.setAttribute('x', f[4 + k * 2] * W - 9); r.setAttribute('y', f[5 + k * 2] * H - 9); });
-    // the target zone above the head — both wrists inside means full extension
-    const tx0 = f[16], ty0 = Math.max(f[17], .02), tx1 = f[18], ty1 = f[19];
-    tbTarget.setAttribute('x', tx0 * W); tbTarget.setAttribute('y', ty0 * H); tbTarget.setAttribute('width', (tx1 - tx0) * W); tbTarget.setAttribute('height', Math.max(0, (ty1 - ty0) * H));
-    tbFrame.classList.toggle('hit', !!f[20] && t < 11);
-    const tOn = t < 11.2 ? '1' : '0'; tbTarget.style.opacity = tOn; tbTLabel.style.opacity = tOn;   // the target retires once the set is done
-    // labels ride along with the boxes
-    tbPlace(tbTrack, Math.max(8, x0 * fw - tbTrack.offsetWidth - 10), (y0 + (y1 - y0) * .42) * fh);
-    tbPlace(tbTLabel, tx1 * fw + 8, ty0 * fh + 4);
-    tbPlace(tbGood, tx1 * fw + 8, ty0 * fh + 4 + tbTLabel.offsetHeight + 6);
-    // reps, sets, the log and what comes next
-    const n = TB_REPS.filter(x => t >= x).length, reps = 9 + n;
-    if (reps !== tbShown) {
-      const up = reps > tbShown && tbShown >= 0; tbShown = reps;
-      tbRoll.innerHTML = `<b class="tb-cur${up ? ' in' : ''}">${reps}</b>`;
-    }
-    tbSetBar.style.setProperty('--sp', (reps / 12).toFixed(3));
-    const done = reps >= 12; tbReps.classList.toggle('done', done); tbSetL.textContent = done ? 'Set 3 of 3 · done' : 'Set 3 of 3';
-    tbFrame.classList.toggle('logged', t >= TB_LOG); tbFrame.classList.toggle('next', t >= TB_NEXT);
-  }
-  function tbLoop() {
-    requestAnimationFrame(tbLoop);
-    const r = tbFrame.getBoundingClientRect(), vis = r.bottom > 0 && r.top < innerHeight && getComputedStyle(tbStep).visibility !== 'hidden';
-    if (!reduce) { if (vis && tbVideo.paused) { const p = tbVideo.play(); if (p && p.catch) p.catch(() => {}); } else if (!vis && !tbVideo.paused) tbVideo.pause(); }
-    if (vis) tbFrameDraw();
-  }
-  requestAnimationFrame(tbLoop);
-  tbVideo.addEventListener('loadeddata', tbFrameDraw);
-
   /* ---------- follow-up: a deck of four cards — feedback → memory → next step → expert, scrubbed by scroll ---------- */
   const fuStep = $('.s-fu'), fuScene = $('.fu-scene', fuStep), fuCards = $$('.fx-card', fuStep);
   const fuSts = $$('.fu-st', fuStep), fuOpts = $$('.fu-opt', fuStep), fuCs = $$('.fu-c', fuStep), fuMins = $$('.fx-m', fuStep);
@@ -978,19 +929,77 @@
   }));
   fuApplyChoice(); fuFrame(0); requestAnimationFrame(fuLoop);
 
+  /* ---------- eat: the AI diet plan and a meal logged from one photo. t runs 0 → 1: the brackets lock onto the plate,
+     a line scans it and names each food, the meal is logged in one tap, then the day's plan fills up and rebalances ---------- */
+  const eatStep = $('.s-eat');
+  let eatLp = 0;
+  if (eatStep) {
+    const eatFrm = $('.eat-frame', eatStep), eatPlan = $('.eat-plan', eatStep);
+    const eatBr = $('.eat-br', eatFrm), eatLine = $('.eat-line', eatFrm), eatWash = $('.eat-wash', eatFrm), eatSt = $('.eat-st', eatFrm);
+    const eatTags = $$('.eat-tags li', eatFrm), eatMac = $$('.er-mac b', eatFrm), eatBtn = $('.er-btn', eatFrm);
+    const epKcal = $('.ep-kcal', eatPlan), epProt = $('.ep-prot', eatPlan), epKb = $('.ep-kb', eatPlan), epPb = $('.ep-pb', eatPlan);
+    // the plate in the photo's own 1200 × 1600 frame: where the brackets start, and where they lock on
+    const EB0 = [36, 236, 1164, 1530], EB1 = [84, 378, 1093, 1384];
+    const tagY = eatTags.map(li => +li.style.getPropertyValue('--y') * 16);
+    const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+    const fmt = n => n.toLocaleString('en-IN');
+    let eatT = 0, eatS = 0, eatAuto = 0, eatLast = performance.now();
+
+    function eatDraw(t) {
+      // 1 · find the plate
+      const lock = fease(fsub(t, .02, .14));
+      const [x0, y0, x1, y1] = EB0.map((v, i) => v + (EB1[i] - v) * lock);
+      const L = Math.min(118, (x1 - x0) * .16), r = 26;
+      eatBr.setAttribute('d',
+        `M${x0},${y0 + L} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + L} M${x1 - L},${y0} H${x1 - r} Q${x1},${y0} ${x1},${y0 + r} V${y0 + L}` +
+        ` M${x1},${y1 - L} V${y1 - r} Q${x1},${y1} ${x1 - r},${y1} H${x1 - L} M${x0 + L},${y1} H${x0 + r} Q${x0},${y1} ${x0},${y1 - r} V${y1 - L}`);
+      eatBr.style.opacity = ((.4 + .6 * lock) * (1 - fsub(t, .46, .52))).toFixed(3);   // they step back once the meal is found
+      // 2 · scan it, naming each food as the line passes
+      const sc = fsub(t, .15, .44), ly = y0 + (y1 - y0) * sc, on = sc > 0 && sc < 1 ? clamp(Math.min(sc, 1 - sc) * 12, 0, 1) : 0;
+      eatFrm.style.setProperty('--bx0', (x0 / 12).toFixed(2) + '%'); eatFrm.style.setProperty('--bx1', (x1 / 12).toFixed(2) + '%');
+      eatLine.style.opacity = on.toFixed(3); eatLine.style.transform = `translateY(${(ly / 1600 * eatFrm.clientHeight).toFixed(1)}px)`;
+      eatWash.style.opacity = (on * .9).toFixed(3); eatWash.style.top = (y0 / 16).toFixed(2) + '%';
+      eatWash.style.setProperty('--wh', ((ly - y0) / 1600 * eatFrm.clientHeight).toFixed(1) + 'px');
+      const res = fsub(t, .47, .53);
+      eatTags.forEach((li, k) => {
+        const at = .15 + .29 * clamp((tagY[k] - EB1[1]) / (EB1[3] - EB1[1]), 0, 1);
+        li.style.setProperty('--s', (fease(fsub(t, at, at + .035)) * (1 - res)).toFixed(3));
+      });
+      const found = t >= .45;
+      eatFrm.classList.toggle('found', found); setText(eatSt, found ? 'Meal recognised' : 'Scanning your meal');
+      // 3 · the result, then one tap logs it
+      eatFrm.classList.toggle('res', t >= .48);
+      const m = fease(fsub(t, .5, .6));
+      eatMac.forEach(b => setText(b, Math.round(+b.dataset.to * m) + (b.dataset.u ? ' ' + b.dataset.u : '')));
+      eatBtn.classList.toggle('press', t > .625 && t < .655);
+      eatFrm.classList.toggle('logged', t >= .655);
+      // 4 · the plan takes it in, then rebalances the rest of the day
+      eatPlan.classList.toggle('bf', t >= .68);
+      const f = fease(fsub(t, .68, .8)), kc = Math.round(620 * f), pr = Math.round(31 * f);
+      setText(epKcal, fmt(kc)); setText(epProt, String(pr));
+      epKb.style.setProperty('--f', (kc / 1800).toFixed(4)); epPb.style.setProperty('--f', (pr / 90).toFixed(4));
+      eatPlan.classList.toggle('adj', t >= .84);
+    }
+    // scroll sets a target the frame loop eases toward; phones play it on a timer
+    function eatLoop(now) {
+      requestAnimationFrame(eatLoop);
+      const dt = Math.min(64, now - eatLast); eatLast = now;
+      const b = eatStep.getBoundingClientRect(), vis = b.bottom > 0 && b.top < innerHeight && getComputedStyle(eatStep).visibility !== 'hidden';
+      if (!vis) return;
+      if (reduce) eatT = 1;
+      else if (desktop.matches) eatT = Math.min(1, eatLp * 1.1);
+      else { eatAuto += dt / 9500; eatT = eatAuto % 1.3; }
+      if (eatT < eatS - .4) eatS = eatT;                                     // a new loop starts clean, not rewound
+      eatS += (eatT - eatS) * (reduce ? 1 : 1 - Math.exp(-dt / 150));
+      eatDraw(Math.min(1, eatS));
+    }
+    eatDraw(0); requestAnimationFrame(eatLoop);
+  }
+
   /* ---------- sticky story engine ---------- */
   const story = $('.story'), steps = $$('.step'), railItems = $$('.rail li');
-  const bones = $$('.pose .bone'), joints = $$('.pose .joints circle'), count = $('.reps .count'), repBar = $('.reps .bar i');
   const lcards = $$('.lcard');
   let lastIdx = -1;
-
-  function setTrain(lp) {
-    const p = clamp(lp * 1.7, 0, 1);
-    bones.forEach((b, k) => b.style.strokeDashoffset = 1 - clamp(p * 1.3 - k * .12, 0, 1));
-    joints.forEach((j, k) => j.classList.toggle('on', p > k / joints.length * .9));
-    const n = Math.min(12, Math.floor(clamp((lp - .15) / .7, 0, 1) * 12.99));
-    if (count) count.textContent = n; if (repBar) repBar.style.width = (n / 15 * 100) + '%';
-  }
 
   // steps can ask for more scroll than others (data-w); Assess plays a whole workspace demo
   const SW = steps.map(s => +(s.dataset.w || 1)), SWSUM = SW.reduce((a, b) => a + b, 0), SWST = SW.map((_, k) => SW.slice(0, k).reduce((a, b) => a + b, 0));
@@ -1000,13 +1009,13 @@
     const T = clamp(-r.top / len, 0, .9999) * SWSUM;
     let idx = 0; while (idx < steps.length - 1 && T >= SWST[idx + 1]) idx++;
     const lp = (T - SWST[idx]) / SW[idx];
+    eatLp = idx === 2 ? lp : idx > 2 ? 1 : 0;
     fuSet(idx === 3 ? lp : idx > 3 ? 1 : 0);
     if (idx !== lastIdx) { steps.forEach((s, k) => s.classList.toggle('active', k === idx)); lastIdx = idx; }
     railItems.forEach((li, k) => { li.style.setProperty('--f', k < idx ? 1 : k === idx ? lp : 0); li.classList.toggle('cur', k === idx); });
     steps.forEach((s, k) => {
       $$('.at', s).forEach(el => { const on = k < idx || (k === idx && lp >= +el.dataset.at); if (on && !el.classList.contains('on')) onItem(el); else if (!on && el.classList.contains('on') && k > idx) el.classList.remove('on'); else if (!on && k === idx) el.classList.remove('on'); });
     });
-    if (idx === 2) setTrain(lp); else setTrain(idx > 2 ? 1 : 0);
     let cur = -1; lcards.forEach((c, k) => { if (c.classList.contains('on')) cur = k; }); lcards.forEach((c, k) => c.classList.toggle('cur', k === cur && idx === 3));
   }
   function jumpToStep(k, lp = .08) {
@@ -1017,7 +1026,7 @@
 
   function setupStoryMode() {
     if (desktop.matches) { $$('.step .at').forEach(el => ioAt.unobserve(el)); lastIdx = -1; storyFrame(); }
-    else { steps.forEach(s => s.classList.add('active')); setTrain(1); $$('.step .at').forEach(el => ioAt.observe(el)); }
+    else { steps.forEach(s => s.classList.add('active')); $$('.step .at').forEach(el => ioAt.observe(el)); }
   }
   desktop.addEventListener('change', setupStoryMode);
   setupStoryMode();
@@ -1127,5 +1136,5 @@
   addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll);
   frame();
 
-  if (reduce) { $$('.at').forEach(el => onItem(el)); setTrain(1); }
+  if (reduce) { $$('.at').forEach(el => onItem(el)); }
 })();

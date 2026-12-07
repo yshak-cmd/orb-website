@@ -200,6 +200,38 @@
   const links = $$('.nav-pill a'), navInd = $('.nav-ind'), navSecs = $$('[data-nav]');
   new Image().src = 'assets/nav-logo-dark.webp'; const secs = links.map(a => $(a.getAttribute('href')));
 
+  /* ---------- phones: the section links fold into a menu that drops from the bar ---------- */
+  const navMenu = $('.nav-menu'), navSheet = $('#nav-sheet');
+  if (navMenu && navSheet) {
+    const sheetLinks = $$('.ns-links a', navSheet);
+    let shut = 0, openY = 0;
+    const isOpen = () => nav.classList.contains('open');
+    const setMenu = (open, focusBack) => {
+      if (open === isOpen()) return;
+      clearTimeout(shut);
+      if (open) {
+        // mark where the reader is now
+        let cur = null; sheetLinks.forEach(a => { const s = $(a.hash); if (s && s.getBoundingClientRect().top < innerHeight * .45) cur = a; });
+        sheetLinks.forEach(a => a === cur ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current'));
+        navSheet.hidden = false; void navSheet.offsetWidth;
+        nav.classList.add('open'); openY = scrollY;
+        navMenu.setAttribute('aria-expanded', 'true'); navMenu.setAttribute('aria-label', 'Close menu');
+        sheetLinks[0].focus({ preventScroll: true });
+      } else {
+        nav.classList.remove('open');
+        navMenu.setAttribute('aria-expanded', 'false'); navMenu.setAttribute('aria-label', 'Open menu');
+        shut = setTimeout(() => { navSheet.hidden = true; }, 420);
+        if (focusBack) navMenu.focus({ preventScroll: true });
+      }
+    };
+    navMenu.addEventListener('click', () => setMenu(!isOpen()));
+    navSheet.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+    document.addEventListener('click', e => { if (isOpen() && !navSheet.contains(e.target) && !navMenu.contains(e.target)) setMenu(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) setMenu(false, true); });
+    addEventListener('scroll', () => { if (isOpen() && Math.abs(scrollY - openY) > 80) setMenu(false); }, { passive: true });
+    desktop.addEventListener('change', e => { if (e.matches) setMenu(false); });
+  }
+
   /* ---------- hero: a live conversation with Orb ---------- */
   const hero = $('.hero'), stage = $('.hero-stage'), thread = $('.thread'), copy = $('.hero-copy');
   const glow = $('.phone-glow');
@@ -353,6 +385,15 @@
     const chips = it.ic.map(n => `<span class="mci${okIc(it, n) ? ' ok' : ''}">${svg(n)}</span>`).join('');
     return `<span>${it.say[0]}</span><span class="mcis">${chips}</span><b>${it.say[1]}</b>`;
   }
+  // phones: the list is a rail you can swipe; it follows the active item unless the reader has just handled it
+  let railHands = 0;
+  function railTo(r) {
+    if (desktop.matches || mList.scrollWidth <= mList.clientWidth + 4 || performance.now() < railHands) return;
+    const x = clamp(r.offsetLeft - parseFloat(getComputedStyle(mList).paddingLeft), 0, mList.scrollWidth - mList.clientWidth);
+    if (Math.abs(mList.scrollLeft - x) > 2) mList.scrollTo({ left: x, behavior: reduce ? 'auto' : 'smooth' });
+  }
+  ['pointerdown', 'touchstart', 'wheel'].forEach(t => mList.addEventListener(t, () => { railHands = performance.now() + 5000; mHold = -3000; }, { passive: true }));
+
   // keep the pill as wide as its line, even when a font weight arrives late
   const sayRO = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => { if (!e.target.classList.contains('out')) mSay.style.width = Math.ceil(e.target.getBoundingClientRect().width) + 'px'; })) : null;
   function setActive(i, instant) {
@@ -365,6 +406,7 @@
     if (old) { old.classList.remove('in'); old.classList.add('out'); setTimeout(() => old.parentNode && old.parentNode.removeChild(old), 420); }
     tiles.forEach((t, k) => t.classList.toggle('on', k % MN === i));
     rows.forEach((r, k) => r.classList.toggle('on', k === i));
+    railTo(rows[i]);
     const r = rows[i], lr = mList.getBoundingClientRect(), rr = r.getBoundingClientRect();
     mHl.style.width = rr.width + 'px'; mHl.style.height = rr.height + 'px';
     mHl.style.transform = `translate(${rr.left - lr.left}px, ${rr.top - lr.top}px)`;
@@ -419,6 +461,14 @@
   $('.m-next').addEventListener('click', () => goM(pinnedM() ? mCur + 1 : mCur + 1));
   $('.m-fwd').addEventListener('click', () => goM(mCur + 1));
   $('.m-prev').addEventListener('click', () => goM(mCur - 1));
+  // phones: a sideways swipe on the photo steps through the items
+  let swX = 0, swY = 0, swOn = false;
+  mArt.addEventListener('touchstart', e => { const t = e.touches[0]; swX = t.clientX; swY = t.clientY; swOn = !pinnedM() && e.touches.length === 1; }, { passive: true });
+  mArt.addEventListener('touchend', e => {
+    if (!swOn) return; swOn = false;
+    const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) { railHands = 0; goM(mCur + (dx < 0 ? 1 : -1)); }
+  }, { passive: true });
 
   /* ---------- connect: health data lands on a ring round Orb one source at a time, each showing a card of
      what it brings; once all eight are in, the heading hands over and the plan slides out beside Orb.

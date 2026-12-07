@@ -1324,3 +1324,92 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
 .tp-done .fi{ color:var(--green) } .ad-send .fi{ color:#fff } .ap-back .fi{ color:var(--ap-ink) } .lv-top .fi{ color:#4B7FF0 }
 
 .foot-credit{ margin-top:18px; font:400 12px/1.4 var(--sub); color:var(--muted) } .foot-credit a{ color:inherit; text-decoration:underline; text-underline-offset:2px }
+
+/* ============ PHONES (≤960px; desktop is untouched). The bar frosts once you scroll, the section links fold into a menu,
+   Meet Orb's list becomes a swipeable rail, and the small controls grow to thumb size ============ */
+.nav-menu, .nav-sheet{ display:none }
+@media (max-width:960px){
+  /* the bar: transparent over the top of the hero, frosted in the section's own tone once the page moves */
+  .nav{ grid-template-columns:1fr auto auto; gap:6px; --ns:rgba(251,252,254,.97); --nl:rgba(11,21,48,.08) }
+  .nav[data-tone="dark"]{ --ns:rgba(13,17,31,.96); --nl:rgba(255,255,255,.09) }
+  .nav::before{ content:''; position:absolute; inset:0; z-index:-1; background:var(--nb); box-shadow:0 1px 0 var(--nl);
+    backdrop-filter:blur(18px) saturate(1.5); -webkit-backdrop-filter:blur(18px) saturate(1.5); opacity:0; transition:opacity .35s var(--ease), background .35s }
+  .nav.scrolled::before, .nav.open::before{ opacity:1 }
+  /* a soft scrim under the open menu; a tap on it closes the menu */
+  .nav::after{ content:''; position:fixed; inset:0; z-index:-2; background:rgba(4,8,20,.34); opacity:0; pointer-events:none; transition:opacity .35s var(--ease) }
+  .nav.open::after{ opacity:1; pointer-events:auto }
+  .nav-cta{ height:40px; padding:0 17px; font-size:13.5px; white-space:nowrap }
+
+  .nav-menu{ display:block; position:relative; width:44px; height:44px; margin-right:-9px; border-radius:50%; color:var(--tx-on); transition:background .25s }
+  .nav-menu:active{ background:var(--nl) }
+  .nav-menu i{ position:absolute; left:13px; width:18px; height:1.75px; border-radius:2px; background:currentColor; transition:top .25s var(--ease) .12s, transform .3s var(--ease) }
+  .nav-menu i:first-child{ top:18.5px } .nav-menu i:last-child{ top:24px }
+  .nav.open .nav-menu i{ top:21.25px; transition:top .25s var(--ease), transform .35s var(--ease) .12s }
+  .nav.open .nav-menu i:first-child{ transform:rotate(45deg) } .nav.open .nav-menu i:last-child{ transform:rotate(-45deg) }
+
+  /* the menu: a card that drops from the bar in the same tone */
+  .nav-sheet{ display:block; position:absolute; left:10px; right:10px; top:calc(100% + 6px); max-height:calc(100svh - var(--nav) - 20px); overflow-y:auto; overscroll-behavior:contain;
+    padding:8px 8px 10px; border-radius:24px; background:var(--ns); color:var(--tx-on);
+    backdrop-filter:blur(22px) saturate(1.5); -webkit-backdrop-filter:blur(22px) saturate(1.5);
+    box-shadow:0 30px 60px -26px rgba(4,8,24,.55), inset 0 0 0 1px var(--nl);
+    opacity:0; transform:translateY(-10px) scale(.98); transform-origin:50% 0; visibility:hidden;
+    transition:opacity .25s var(--ease), transform .4s var(--ease), visibility 0s linear .4s }
+  .nav-sheet[hidden]{ display:none }
+  .nav.open .nav-sheet{ opacity:1; transform:none; visibility:visible; transition:opacity .3s var(--ease), transform .5s var(--ease), visibility 0s }
+  .ns-links{ display:flex; flex-direction:column }
+  .ns-links a{ display:flex; align-items:center; min-height:50px; padding:0 14px; border-radius:14px; font:600 19px/1.15 var(--head); letter-spacing:-.022em; color:var(--tx-on);
+    opacity:0; transform:translateY(6px); transition:opacity .3s var(--ease), transform .45s var(--ease), background .2s }
+  .nav.open .ns-links a{ opacity:1; transform:none }
+  .nav.open .ns-links a:nth-child(2){ transition-delay:.03s, .03s, 0s } .nav.open .ns-links a:nth-child(3){ transition-delay:.06s, .06s, 0s }
+  .nav.open .ns-links a:nth-child(4){ transition-delay:.09s, .09s, 0s } .nav.open .ns-links a:nth-child(5){ transition-delay:.12s, .12s, 0s }
+  .nav.open .ns-links a:nth-child(6){ transition-delay:.15s, .15s, 0s }
+  .ns-links a:active{ background:var(--nl) }
+  .ns-links a[aria-current]{ background:var(--ind); box-shadow:var(--ind-sh) }
+  .ns-links a[aria-current]::after{ content:''; width:6px; height:6px; margin-left:auto; border-radius:50%; background:var(--blue-2) }
+  .ns-get{ display:flex; gap:8px; margin:8px 6px 0; padding-top:14px; border-top:1px solid var(--nl) }
+  .ns-get .cta-badge img{ height:44px; width:auto; border-radius:10px; box-shadow:0 0 0 1px var(--nl) }
+  .ns-wa{ display:flex; align-items:center; gap:10px; margin:8px 6px 0; height:48px; padding:0 14px 0 9px; border-radius:12px;
+    font:600 14.5px/1 var(--head); letter-spacing:-.01em; color:var(--tx-on); box-shadow:inset 0 0 0 1px var(--nl) }
+  .ns-wa img{ width:28px; height:28px }
+  .ns-wa:active{ background:var(--nl) }
+}
+
+@media (max-width:760px){
+  /* Meet Orb: copy, the photo with one line at a time, then everything it connects as a rail you can swipe */
+  .m-copy{ padding:64px 0 24px }
+  .m-art{ border-radius:24px; touch-action:pan-y pinch-zoom }
+  .m-pill .m-next{ display:none }
+  .m-pill{ padding-right:18px }
+  .m-list{ display:flex; gap:10px; margin:0 calc(var(--edge) * -1); padding:22px var(--edge) 4px; overflow-x:auto; overscroll-behavior-x:contain;
+    scroll-snap-type:x mandatory; scroll-padding-inline:var(--edge); scrollbar-width:none }
+  .m-list::-webkit-scrollbar{ display:none }
+  .m-hl{ display:none }
+  .m-col{ display:flex; flex-direction:column; flex:none }
+  .m-col + .m-col{ margin-top:0 }
+  .m-colh{ margin:0 0 10px 2px }
+  .m-col ul{ flex:1; flex-direction:row; gap:10px }
+  .m-col li{ display:flex }
+  .m-row{ width:146px; flex-direction:column; align-items:flex-start; gap:16px; padding:14px 14px 15px; border-radius:18px; scroll-snap-align:start;
+    background:rgba(255,255,255,.04); box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); opacity:.6; transition:opacity .35s, background .35s, box-shadow .35s }
+  .m-row.on{ opacity:1; background:rgba(255,255,255,.09); box-shadow:inset 0 0 0 1px rgba(255,255,255,.2) }
+  .m-row b{ font-size:15px }
+  .m-foot{ padding:16px 0 36px }
+  .m-foot button{ width:44px; height:44px }
+
+  /* thumb-sized targets for the small controls */
+  .sync-cta{ min-height:42px; padding-top:0; padding-bottom:0 }
+  .as-step{ padding:10px 0 8px }
+  .foot-cols ul{ gap:2px }
+  .foot-cols a{ display:inline-block; padding:8px 0 }
+  .foot-up{ min-height:44px }
+
+  /* doctors: less dead air before the closing card */
+  .clinic{ padding:80px 0 48px }
+}
+@media (max-width:560px){
+  .m-pill{ padding-right:16px }
+}
+@media (max-width:360px){
+  .brand{ width:calc(20px * 901 / 168); height:20px }
+  .nav-cta{ padding:0 14px; font-size:13px }
+}

@@ -489,6 +489,7 @@
     const track = $('.sync-track', sec), stage = $('.sync-stage', sec), head = $('.sync-head', stage), hA = $('.sync-a', stage), hB = $('.sync-b', stage);
     const ring = $('.sync-ring', stage), core = $('.sync-core', stage), srcs = $$('.sync-src', stage), cards = $$('.sync-card', stage);
     const plan = $('.sync-plan', stage), rows = $$('.sp-row', plan), N = srcs.length;
+    const h2A = $('.h2', hA), ledeA = $('.lede', hA), ctaA = $('.sync-cta', hA), avatar = $('.sp-head img', plan);
 
     const seg = (p, a, b) => clamp((p - a) / (b - a), 0, 1);
     const out3 = x => 1 - Math.pow(1 - x, 3);
@@ -504,14 +505,25 @@
 
     let G = null;
     function measure() {
-      const W = stage.clientWidth, H = stage.clientHeight, mob = W < 761, ts = mob ? 46 : 56, lh = mob ? 22 : 26;   // lh: room for the name under the lowest source
+      const W = stage.clientWidth, H = stage.clientHeight, mob = W < 761, small = mob && W < 350;
+      const ts = mob ? (small ? 40 : 46) : 56, lh = mob ? (small ? 20 : 22) : 26;   // lh: room for the name under the lowest source
+      const gk = mob ? 1.9 : 2.1;   // the core image's width against the ring's radius (a touch smaller on phones, so the top name stays clear of it)
       const hb = el => head.offsetTop + el.offsetTop + el.offsetHeight;
-      let r0, cx0, cy0, cw, gapC;
+      let r0, cx0, cy0, cw, gapC, compact = false;
+      [ledeA, ctaA].forEach(el => { el.style.opacity = el.style.transform = el.style.visibility = ''; }); core.style.opacity = '';
+      stage.classList.remove('tight');
       if (mob) {
         cw = W - 32; cards.forEach(c => c.style.setProperty('--cw', cw + 'px'));
-        const cmax = Math.max(...cards.map(c => c.offsetHeight)), cardTop = H - cmax - 16;
-        const top = hb(hA) + 18, region = cardTop - 12 - top - lh;
-        r0 = clamp(region / 2 - ts / 2 - 2, 62, W * .32); cx0 = W / 2; cy0 = top + region / 2; gapC = 0;
+        // the ring gets what is left between the heading and the card. Where that is too little for the names to clear
+        // their neighbours, the lede and button step aside as the ring opens; on the shortest screens the cards also drop their footers
+        const fit = top => { const cardTop = H - Math.max(...cards.map(c => c.offsetHeight)) - 16, region = cardTop - 12 - top - lh;
+                             return { top, region, r: region / 2 - ts / 2 - 2 }; };
+        let f = fit(hb(hA) + 18);
+        if (f.r < 90) {
+          compact = true; f = fit(head.offsetTop + hA.offsetTop + h2A.offsetHeight + (small ? 12 : 18));
+          if (f.r < 90) { stage.classList.add('tight'); f = fit(f.top); }
+        }
+        r0 = clamp(f.r, 62, W * .32); cx0 = W / 2; cy0 = f.top + f.region / 2; gapC = 0;
       } else {
         const top = hb(hA) + 30, avail = H - top - 30 - lh;
         r0 = clamp(Math.min(avail / 2 - ts / 2 - 4, W * .125), 96, 172); cx0 = W / 2; cy0 = top + avail / 2;
@@ -523,11 +535,19 @@
       const pw = mob ? W - 32 : Math.min(440, W * .37);
       plan.style.setProperty('--pw', pw + 'px');
       const ph = plan.offsetHeight;
-      let r1, cx1, cy1, plx, ply, ps = 1;
+      let r1, cx1, cy1, plx, ply, ps = 1, fold = false;
       if (mob) {
         plx = 16; ply = H - ph - 16;
-        const gTop = hb(hB) + 12, gap = ply - gTop;
-        r1 = clamp(gap / 2 - ts * .4 - 6, 34, Math.min(W * .2, 80)); cx1 = W / 2; cy1 = gTop + gap / 2;
+        const gTop = hb(hB) + 12;
+        // the narrowest phones: the plan is taller than the room under its heading, so it scales down to fit
+        if (ply < gTop) { ps = Math.max(.75, (H - 16 - gTop) / ph); plx = (W - pw * ps) / 2; ply = gTop; }
+        const gap = ply - gTop, fits = gap / 2 - ts * .4 - 6;
+        r1 = clamp(fits, 34, Math.min(W * .2, 80)); cx1 = W / 2; cy1 = gTop + gap / 2;
+        if (fits < 52) {
+          // no room above the plan for a ring: the sources fold into Orb, and Orb shrinks into its own picture at the top of the plan
+          fold = true; r1 = avatar.offsetWidth * ps / gk;   // the core is gk × r wide, so this lands it on the picture, same size
+          cx1 = plx + (avatar.offsetLeft + avatar.offsetWidth / 2) * ps; cy1 = ply + (avatar.offsetTop + avatar.offsetHeight / 2) * ps;
+        }
       } else {
         r1 = Math.min(r0 * .88, 150);
         const gap = Math.max(64, W * .06), comp = 2 * r1 + ts + gap + pw;
@@ -537,13 +557,13 @@
         plx = cx1 + r1 + ts / 2 + gap; ply = Math.max(hb(hB) + 22, Math.min(cy1 - ph * ps / 2, H - ph * ps - 20));
       }
       stage.style.setProperty('--ts', ts + 'px'); stage.style.setProperty('--r', r0 + 'px');
-      core.style.setProperty('--gd', (r0 * 2.1).toFixed(1) + 'px');   // the sphere itself fills about half the ring
-      G = { H, mob, ts, r0, cx0, cy0, cw, ch, gapC, top: hb(hA) + 16, r1, cx1, cy1, plx, ply, ps };
+      core.style.setProperty('--gd', (r0 * gk).toFixed(1) + 'px');   // the sphere itself fills about half the ring
+      G = { H, mob, ts, r0, cx0, cy0, cw, ch, gapC, top: hb(hA) + 16, r1, cx1, cy1, plx, ply, ps, compact, fold };
     }
 
     function frame(p) {
       if (!G) measure();
-      const { H, mob, ts, r0, cx0, cy0, cw, ch, gapC, top, r1, cx1, cy1, plx, ply, ps } = G;
+      const { H, mob, ts, r0, cx0, cy0, cw, ch, gapC, top, r1, cx1, cy1, plx, ply, ps, compact, fold } = G;
       const g = io3(seg(p, ...T.gather));
       const cx = lerp(cx0, cx1, g), cy = lerp(cy0, cy1, g), r = lerp(r0, r1, g), k = r / r0;
 
@@ -554,9 +574,18 @@
       const second = p >= T.swapIn[0];
       if (hA.inert !== second) { hA.inert = second; hB.inert = !second; }
 
-      // the ring opens round Orb, then everything gathers toward the plan
-      const ra = out3(seg(p, ...T.ring));
-      ring.style.opacity = ra.toFixed(3);
+      // short phones: the lede and button step aside first, and the ring opens in their place
+      if (compact) {
+        const q = seg(p, .004, .03);
+        [ledeA, ctaA].forEach(el => { el.style.opacity = (1 - q).toFixed(3); el.style.transform = q ? `translateY(${(-8 * q).toFixed(1)}px)` : ''; });
+        ctaA.style.visibility = q >= 1 ? 'hidden' : '';
+      }
+
+      // the ring opens round Orb, then everything gathers toward the plan (folding away into it where there is no room)
+      const ra = out3(seg(p, ...(compact ? [.024, .054] : T.ring)));
+      const fr = fold ? 1 - seg(g, .2, .8) : 1, fs = fold ? 1 - seg(g, .3, .8) : 1;
+      ring.style.opacity = (ra * fr).toFixed(3);
+      if (compact) core.style.opacity = ra.toFixed(3);   // Orb comes in with its ring, once the lede has gone
       ring.style.transform = `translate(${px(cx)}, ${px(cy)}) scale(${((.72 + .28 * ra) * k).toFixed(4)})`;
       core.style.transform = `translate(${px(cx)}, ${px(cy)}) scale(${k.toFixed(4)})`;
 
@@ -568,8 +597,8 @@
         // (one card at a time: the old one is gone before the next fades in)
         const v = out3(seg(p, a0 + .004, a0 + .024)) * (1 - seg(p, next - .014, next + .001));
         const ang = angle0(i) + spin, x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
-        const sc = (.3 + .7 * back(app)) * lerp(mob ? .8 : .76, 1, v) * (1 - .06 * g);
-        li.style.opacity = Math.min(1, app * 1.8).toFixed(3);
+        const sc = (.3 + .7 * back(app)) * lerp(mob ? .8 : .76, 1, v) * (1 - .06 * g) * (fold ? lerp(1, .4, g) : 1);
+        li.style.opacity = (Math.min(1, app * 1.8) * fs).toFixed(3);
         li.style.transform = `translate(${px(x)}, ${px(y)})`;
         li.style.setProperty('--s', sc.toFixed(4));
         // every source keeps its name under it, so the ring reads on its own (on phones the names step aside once it shrinks)
@@ -592,12 +621,13 @@
       });
 
       // the plan slides out beside Orb, its steps one after another
-      const pl = out3(seg(p, ...T.plan));
+      const lead = fold ? .035 : 0;   // where everything folds away, the plan comes in a little earlier so the screen is never empty
+      const pl = out3(seg(p, T.plan[0] - lead, T.plan[1] - lead));
       plan.style.opacity = pl.toFixed(3); plan.style.pointerEvents = pl > .9 ? 'auto' : 'none';
       plan.style.filter = pl < 1 ? `blur(${(8 * (1 - pl)).toFixed(2)}px)` : '';
-      plan.style.transform = mob ? `translate(${plx}px, ${px(ply + 40 * (1 - pl))})` : `translate(${px(plx + 56 * (1 - pl))}, ${px(ply)}) scale(${ps.toFixed(4)})`;
+      plan.style.transform = mob ? `translate(${px(plx)}, ${px(ply + 40 * (1 - pl))}) scale(${ps.toFixed(4)})` : `translate(${px(plx + 56 * (1 - pl))}, ${px(ply)}) scale(${ps.toFixed(4)})`;
       rows.forEach((row, j) => {
-        const a = T.row0 + j * T.rowStep, w = out3(seg(p, a, a + .06));
+        const a = T.row0 - lead + j * T.rowStep, w = out3(seg(p, a, a + .06));
         row.style.opacity = w.toFixed(3); row.style.transform = `translateY(${(12 * (1 - w)).toFixed(1)}px)`;
       });
     }

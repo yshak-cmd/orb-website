@@ -429,6 +429,7 @@ body.ready .hero-man{ opacity:1; transform:none; filter:none }
 .ss-lb{ position:absolute; left:0; top:calc(var(--ts) / 2 * var(--s, 1) + 7px); translate:-50% 0; white-space:nowrap; opacity:var(--lo, 0);
   font:600 12.5px/1.1 var(--sub); letter-spacing:-.005em; color:var(--ink); text-shadow:0 0 3px #fff, 0 0 8px #fff, 0 0 14px rgba(255,255,255,.9) }
 @media (max-width:760px){ .ss-lb{ font-size:11.5px; top:calc(var(--ts) / 2 * var(--s, 1) + 5px) } }
+@media (max-width:349px){ .ss-lb{ font-size:11px; top:calc(var(--ts) / 2 * var(--s, 1) + 4px) } }
 .sync .vh{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 
 /* what each source brings in, shown beside it while it is the newest */
@@ -481,6 +482,8 @@ body.ready .hero-man{ opacity:1; transform:none; filter:none }
   .sp-ic{ width:38px; height:38px; border-radius:11px; font-size:17px }
   .sp-what{ font-size:15px } .sp-why{ font-size:12px }
   .sync-b .lede, .sync-b .sync-cta{ display:none }
+  /* the shortest screens: cards drop their footer line so the ring keeps room for every name */
+  .sync-stage.tight .sc-foot{ display:none } .sync-stage.tight .sc-body{ padding-bottom:6px }
 }
 @media (prefers-reduced-motion:reduce){ .sync-track{ height:auto } .sync-stage{ position:relative } }
 
@@ -630,7 +633,9 @@ body.ready .hero-man{ opacity:1; transform:none; filter:none }
   .as-live{ left:14px; top:14px; padding:8px 12px; font-size:12px } .as-list{ left:14px; right:auto; top:58px; bottom:auto; width:150px; padding:10px 12px 12px }
   .as-chips{ left:auto; right:14px; bottom:14px; top:auto; flex-direction:column; align-items:flex-end }
 }
-@media (max-width:560px){ .as-row{ font-size:12.5px; padding:5px 0 } .as-lh{ font-size:10.5px } .as-chips{ display:none } }
+@media (max-width:560px){ .as-row{ font-size:12.5px; padding:5px 0 } .as-lh{ font-size:10.5px } .as-chips{ display:none }
+  .as-gen .as-phone{ top:64px; height:calc(100% - 78px) }   /* starts below the status pill, which sits at 14px and is 40px tall */
+}
 
 .as-card[data-ph="0"] .as-u1 > *{ opacity:1; transform:none }
 /* the movement video steps back once the test is done */

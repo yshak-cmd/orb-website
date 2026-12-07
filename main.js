@@ -197,7 +197,7 @@
 
   /* ---------- nav, progress, active link ---------- */
   const nav = $('.nav'), bar = $('.progress');
-  const links = $$('.nav-pill a'), navInd = $('.nav-ind'), navSecs = $$('[data-nav]');
+  const links = $$('.nav-pill a'), navInd = $('.nav-ind'), navSecs = $$('[data-nav]'), navClear = $$('[data-bar="clear"]');
   new Image().src = 'assets/nav-logo-dark.webp'; const secs = links.map(a => $(a.getAttribute('href')));
 
   /* ---------- phones: the section links fold into a menu that drops from the bar ---------- */
@@ -386,13 +386,24 @@
     return `<span>${it.say[0]}</span><span class="mcis">${chips}</span><b>${it.say[1]}</b>`;
   }
   // phones: the list is a rail you can swipe; it follows the active item unless the reader has just handled it
-  let railHands = 0;
+  let railHands = 0, railAnim = 0;
+  const railStop = () => { cancelAnimationFrame(railAnim); railAnim = 0; mList.style.scrollSnapType = ''; };
   function railTo(r) {
     if (desktop.matches || mList.scrollWidth <= mList.clientWidth + 4 || performance.now() < railHands) return;
-    const x = clamp(r.offsetLeft - parseFloat(getComputedStyle(mList).paddingLeft), 0, mList.scrollWidth - mList.clientWidth);
-    if (Math.abs(mList.scrollLeft - x) > 2) mList.scrollTo({ left: x, behavior: reduce ? 'auto' : 'smooth' });
+    const x = clamp(r.offsetLeft - parseFloat(getComputedStyle(mList).paddingLeft), 0, mList.scrollWidth - mList.clientWidth), from = mList.scrollLeft;
+    if (Math.abs(from - x) < 2) return;
+    railStop();
+    if (reduce) { mList.scrollLeft = x; return; }
+    mList.style.scrollSnapType = 'none';
+    const t0 = performance.now(), D = 560;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      mList.scrollLeft = from + (x - from) * e;
+      if (k < 1) railAnim = requestAnimationFrame(step); else railStop();
+    };
+    railAnim = requestAnimationFrame(step);
   }
-  ['pointerdown', 'touchstart', 'wheel'].forEach(t => mList.addEventListener(t, () => { railHands = performance.now() + 5000; mHold = -3000; }, { passive: true }));
+  ['pointerdown', 'touchstart', 'wheel'].forEach(t => mList.addEventListener(t, () => { railStop(); railHands = performance.now() + 5000; mHold = -3000; }, { passive: true }));
 
   // keep the pill as wide as its line, even when a font weight arrives late
   const sayRO = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => { if (!e.target.classList.contains('out')) mSay.style.width = Math.ceil(e.target.getBoundingClientRect().width) + 'px'; })) : null;
@@ -931,11 +942,15 @@
     const k = Math.min(3, Math.floor(t)), f = t - k, c = FU[fuChoice];
     const pos = Math.min(3, k + fease(fsub(f, .8, 1)));                  // each card holds, then the deck moves on
     // the deck: the front card lifts away, the ones behind step forward
+    // (phones: the cards behind are blank, opaque paper peeking below the front one, so no text shows through)
+    const phone = !desktop.matches;
     fuCards.forEach((card, i) => {
       const d = i - pos;
-      let y, s, o;
-      if (d < 0) { y = d * 46; s = 1 + d * .04; o = clamp(1 + d * 2.2, 0, 1); }
+      let y, s, o, v = 0;
+      if (d < 0) { y = d * 46; s = 1 + d * .04; o = clamp(1 + d * 2.2, 0, 1); if (phone) v = clamp(-d * 4, 0, 1); }
+      else if (phone) { y = d * 24; s = 1 - d * .045; o = clamp((2.6 - d) / .4, 0, 1); v = clamp(d * 3, 0, 1); }
       else { y = d * 16; s = 1 - d * .05; o = d > 2.2 ? 0 : 1 - d * .28; }
+      card.style.setProperty('--veil', v.toFixed(3));
       card.style.transform = `translateY(${y.toFixed(1)}px) scale(${s.toFixed(3)})`;
       card.style.opacity = o.toFixed(3); card.style.zIndex = 10 - i;
       card.style.pointerEvents = Math.abs(d) < .5 ? 'auto' : 'none';
@@ -1163,6 +1178,9 @@
     // the nav takes its tone from whatever section sits under it
     const probe = nav.offsetHeight / 2; let tone = 'dark';
     navSecs.forEach(sec => { const r = sec.getBoundingClientRect(); if (r.top <= probe && r.bottom > probe) tone = sec.dataset.nav; });
+    // phones: over a photo the bar stays clear; elsewhere it frosts in the section's tone
+    const clear = navClear.some(el => { const r = el.getBoundingClientRect(); return r.top <= probe && r.bottom > probe; }) ? 'clear' : '';
+    if ((nav.dataset.bar || '') !== clear) nav.dataset.bar = clear;
     if (nav.dataset.tone !== tone) {
       nav.dataset.tone = tone;
       // one logo, two artworks: white on dark sections, the full-colour lockup on light ones

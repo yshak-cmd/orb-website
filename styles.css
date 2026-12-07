@@ -1329,12 +1329,13 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
    Meet Orb's list becomes a swipeable rail, and the small controls grow to thumb size ============ */
 .nav-menu, .nav-sheet{ display:none }
 @media (max-width:960px){
-  /* the bar: transparent over the top of the hero, frosted in the section's own tone once the page moves */
+  /* the bar: clear over photos (the hero, the sleep photo); elsewhere it frosts once the page moves, so text never runs under the logo */
   .nav{ grid-template-columns:1fr auto auto; gap:6px; --ns:rgba(251,252,254,.97); --nl:rgba(11,21,48,.08) }
   .nav[data-tone="dark"]{ --ns:rgba(13,17,31,.96); --nl:rgba(255,255,255,.09) }
   .nav::before{ content:''; position:absolute; inset:0; z-index:-1; background:var(--nb); box-shadow:0 1px 0 var(--nl);
     backdrop-filter:blur(18px) saturate(1.5); -webkit-backdrop-filter:blur(18px) saturate(1.5); opacity:0; transition:opacity .35s var(--ease), background .35s }
-  .nav.scrolled::before, .nav.open::before{ opacity:1 }
+  .nav.scrolled:not([data-bar="clear"])::before, .nav.open::before{ opacity:1 }
+  .nav[data-tone="dark"]::before{ background:rgba(8,11,20,.9); box-shadow:none }   /* on the dark sections it melts into the background: no edge, no box */
   /* a soft scrim under the open menu; a tap on it closes the menu */
   .nav::after{ content:''; position:fixed; inset:0; z-index:-2; background:rgba(4,8,20,.34); opacity:0; pointer-events:none; transition:opacity .35s var(--ease) }
   .nav.open::after{ opacity:1; pointer-events:auto }
@@ -1383,6 +1384,7 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
   .m-list{ display:flex; gap:10px; margin:0 calc(var(--edge) * -1); padding:22px var(--edge) 4px; overflow-x:auto; overscroll-behavior-x:contain;
     scroll-snap-type:x mandatory; scroll-padding-inline:var(--edge); scrollbar-width:none }
   .m-list::-webkit-scrollbar{ display:none }
+  .m-list::after{ content:''; flex:none; width:calc(100% - 156px) }
   .m-hl{ display:none }
   .m-col{ display:flex; flex-direction:column; flex:none }
   .m-col + .m-col{ margin-top:0 }
@@ -1412,4 +1414,35 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
 @media (max-width:360px){
   .brand{ width:calc(20px * 901 / 168); height:20px }
   .nav-cta{ padding:0 14px; font-size:13px }
+}
+
+/* phones, second pass */
+@media (max-width:760px){
+  /* hero: the photo runs right up to the top edge, no band of background above it */
+  .hero-stage{ top:0; height:var(--hh) }
+
+  /* quieter subtext everywhere */
+  .lede, .copy .lede, .wa-head .lede, .mr-head .lede, .cl-copy .lede, .nt-copy .lede, .cta-copy .lede,
+  .m-panel .lede, .step-text .lede, .as-side .lede{ font-size:14.5px; line-height:1.55 }
+  .sync-head .lede{ font-size:14px; line-height:1.5 }
+
+  /* follow-up: the deck is as tall as its tallest card; cards behind are blank paper that peeks below, so nothing shows through */
+  .fu-scene{ aspect-ratio:auto; height:auto; padding:44px 0 84px }
+  .fx-deck{ display:grid; width:min(86%, 400px); height:auto; margin:0 }
+  .fx-card{ position:relative; grid-area:1 / 1; min-height:0 }
+  .fx-card::after{ content:''; position:absolute; inset:0; z-index:5; border-radius:inherit; background:#fff; opacity:var(--veil, 0); pointer-events:none }
+  .fx-you:has(.fu-type:empty){ visibility:hidden }
+
+  /* Orb on WhatsApp: left-aligned, the three points as a quiet list */
+  .wa{ padding-top:76px }
+  .wa-head{ text-align:left }
+  .wa-head .h2{ max-width:none; margin:0 }
+  .wa-head .lede{ max-width:none; margin:16px 0 0 }
+  .wa-pts{ flex-direction:column; align-items:stretch; gap:0; margin-top:24px; border-top:1px solid var(--hair); font-size:15px }
+  .wa-pts li{ display:flex; gap:12px; padding:12px 0; border-bottom:1px solid var(--hair) }
+  .wa-pts .fi{ width:32px; height:32px; padding:8px; border-radius:10px; background:#EEF3FD }
+  .wa-cta{ margin-top:28px }
+}
+@media (max-width:380px){
+  .fx-days{ gap:6px } .fx-days span{ padding:10px 8px 9px; white-space:nowrap } .fx-days b{ font-size:19px }
 }

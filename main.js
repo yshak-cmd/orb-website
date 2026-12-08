@@ -140,7 +140,9 @@
     if (mrPin && now > mrPinT) mrPin = null;
     if (!reduce && !mrPin) mrDrift += dt * .0045;                         // a slow drift, about 4.5° a second
     const r = mrSec.getBoundingClientRect(), sp = clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1);
-    const target = reduce ? 0 : sp * 120 + mrDrift;
+    // phones hold the scene and scroll turns the ring once, so every memory comes past her left shoulder in turn
+    const held = !reduce && mrSec.classList.contains('mr-pinned') && phoneQ.matches;
+    const target = reduce ? 0 : held ? 12 + clamp(-r.top / (r.height - innerHeight), 0, 1) * 348 : sp * 120 + mrDrift;
     mrRot += (target - mrRot) * (reduce ? 1 : 1 - Math.exp(-dt / 240));
     const { W, H, cx, cy, R, cs } = MG, live = reduce || (mrSeen && now - mrSeen > 1300), narrow = W < 640;
     let spoke = false;                                                     // phones: one pill at a time, above her head
@@ -152,7 +154,7 @@
       n.li.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
       n.li.style.opacity = vis.toFixed(3); n.li.style.visibility = vis > 0 ? '' : 'hidden';
       // a pill speaks up while its chip passes the left or right shoulder of the ring (or when you point at it)
-      const zone = (a > 196 && a < 234) || (a > 306 && a < 344);
+      const zone = (a > 196 && a < 234) || (!held && a > 306 && a < 344);
       const on = live && vis > .9 && (mrPin ? mrPin === n : zone) && !(narrow && spoke);
       if (on) spoke = true;
       n.li.classList.toggle('on', on);
@@ -403,7 +405,7 @@
   });
 
   let mPos = 0, mIdx = 0, mCur = -1, mVis = false, mLast = performance.now(), mHold = 0, mChk = 0;
-  const pinnedM = () => desktop.matches && !reduce;
+  const pinnedM = () => !reduce && (desktop.matches || phoneQ.matches);   // phones hold the scene too; tablets keep the stacked layout
   const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 
   function sayHTML(it) {
@@ -414,7 +416,7 @@
   let railHands = 0, railAnim = 0;
   const railStop = () => { cancelAnimationFrame(railAnim); railAnim = 0; mList.style.scrollSnapType = ''; };
   function railTo(r) {
-    if (desktop.matches || mList.scrollWidth <= mList.clientWidth + 4 || performance.now() < railHands) return;
+    if (desktop.matches || mList.scrollWidth <= mList.clientWidth + 4 || (!pinnedM() && performance.now() < railHands)) return;
     const x = clamp(r.offsetLeft - parseFloat(getComputedStyle(mList).paddingLeft), 0, mList.scrollWidth - mList.clientWidth), from = mList.scrollLeft;
     if (Math.abs(from - x) < 2) return;
     railStop();
@@ -470,7 +472,7 @@
     placeRing(mPos); setActive(mod(Math.round(mPos), MN));
     // a late font can widen the line after it was measured; re-check the pill's width a few times a second
     if (++mChk % 20 === 0) { const l = $('.m-line:not(.out)', mSay); if (l) { const w = Math.ceil(l.getBoundingClientRect().width); if (w !== parseInt(mSay.style.width, 10)) mSay.style.width = w + 'px'; } }
-    if (pinnedM()) mArt.style.setProperty('--mz', (1.34 - .06 * tFromScrollM() / (MN - 1)).toFixed(4));
+    if (pinnedM()) mArt.style.setProperty('--mz', (desktop.matches ? 1.34 - .06 * tFromScrollM() / (MN - 1) : 1.44 - .2 * tFromScrollM() / (MN - 1)).toFixed(4));
   }
   function mLoop(now) {
     requestAnimationFrame(mLoop);
@@ -499,12 +501,15 @@
   $('.m-prev').addEventListener('click', () => goM(mCur - 1));
   // phones: a sideways swipe on the photo steps through the items
   let swX = 0, swY = 0, swOn = false;
-  mArt.addEventListener('touchstart', e => { const t = e.touches[0]; swX = t.clientX; swY = t.clientY; swOn = !pinnedM() && e.touches.length === 1; }, { passive: true });
-  mArt.addEventListener('touchend', e => {
-    if (!swOn) return; swOn = false;
-    const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) { railHands = 0; goM(mCur + (dx < 0 ? 1 : -1)); }
-  }, { passive: true });
+  // (while the scene is held on a phone the card rail takes the same swipe, and moves the page to that item)
+  [mArt, mList].forEach(el => {
+    el.addEventListener('touchstart', e => { const t = e.touches[0]; swX = t.clientX; swY = t.clientY; swOn = e.touches.length === 1 && !desktop.matches && (el === mArt || pinnedM()); }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (!swOn) return; swOn = false;
+      const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) { railHands = 0; goM(mCur + (dx < 0 ? 1 : -1)); }
+    }, { passive: true });
+  });
 
   /* ---------- connect: health data lands on a ring round Orb one source at a time, each showing a card of
      what it brings; once all eight are in, the heading hands over and the plan slides out beside Orb.
@@ -1229,6 +1234,24 @@
   const setMo = () => document.documentElement.classList.toggle('mo', !reduce && phoneQ.matches);
   setMo();
 
+  // Meet Orb, phones: the scene holds while you scroll. On short screens the lede steps out of the held scene
+  // (the pill reads the same sentence back, one piece at a time) so the photo keeps a good size
+  // and on the smallest screens the column labels and the card captions go too (the pill says the same thing)
+  const mShort = () => {
+    mStage.classList.remove('m-short', 'm-tiny');
+    if (!reduce && phoneQ.matches && mArt.clientHeight < 300) { mStage.classList.add('m-short'); if (mArt.clientHeight < 290) mStage.classList.add('m-tiny'); }
+    const i = mCur; mCur = -1; setActive(i, true);
+  };
+  mShort(); addEventListener('resize', mShort); if (document.fonts) document.fonts.ready.then(mShort);
+
+  // Orb remembers, phones: the section holds for a turn of the ring (a wrapper that is display:contents elsewhere)
+  const mrHold = () => {
+    if (reduce || !phoneQ.matches || mrSec.classList.contains('mr-pinned')) return;
+    const w = document.createElement('div'); w.className = 'mr-pin';
+    [...mrSec.children].forEach(c => w.append(c)); mrSec.append(w); mrSec.classList.add('mr-pinned'); mrReset();
+  };
+  mrHold();
+
   // headings: each word rises out of its own line, one after another
   const heads = $$('.h2, .h3').filter(h => !h.closest('.sync-head'));
   const ioH = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('hw-in'); ioH.unobserve(e.target); } }), { rootMargin: '0px 0px -5% 0px' });
@@ -1326,18 +1349,20 @@
     });
   }
 
-  // scroll-linked: the Meet photo eases back as it passes, the runner steps up out of her card, the wordmark rises at the very end
-  const mArtP = $('.m-art'), runner = $('.cta-runner'), fMark = $('.foot-mark img');
+  // scroll-linked: the sleep photo draws closer under the story, the runner steps up out of her card, the wordmark rises at the very end
+  const runner = $('.cta-runner'), fMark = $('.foot-mark img'), ntImg = $('.nt-img'), ntInner = $('.nt-inner');
   const through = el => { const r = el.getBoundingClientRect(); return (innerHeight - r.top) / (innerHeight + r.height); };   // 0 entering at the bottom → 1 leaving at the top
   function phoneFrame() {
     if (reduce || !phoneQ.matches) return;
-    if (mArtP) mArtP.style.setProperty('--mz', (1.46 - .24 * clamp(through(mArtP), 0, 1)).toFixed(4));
     if (runner) { const q = clamp(through(runner.parentNode) * 1.9 - .1, 0, 1); runner.style.setProperty('--ry', ((1 - (1 - Math.pow(1 - q, 3))) * 18).toFixed(2) + '%'); }
     if (fMark) { const r = fMark.parentNode.getBoundingClientRect(), q = clamp((innerHeight - r.top) / r.height, 0, 1); fMark.style.setProperty('--fy', ((1 - q) * 72).toFixed(1) + '%'); }
+    // the held sleep photo: the further the story has slid up over it, the closer the view to the band on her wrist
+    if (ntImg) { const ir = ntImg.getBoundingClientRect(); if (ir.bottom > 0 && ir.top < innerHeight) { const q = clamp(1 - ntInner.getBoundingClientRect().top / ntImg.offsetHeight, 0, 1); ntImg.style.setProperty('--nz', (1 + .14 * q).toFixed(4)); } }
   }
   phoneQ.addEventListener('change', () => {
-    setMo(); splitAll();
-    if (!phoneQ.matches) { [mArtP, runner, fMark].forEach(el => el && el.style.removeProperty(el === mArtP ? '--mz' : el === runner ? '--ry' : '--fy')); if (atrack) atrack.style.transform = ''; if (ntCard) ntCard.classList.remove('nt-wait'); }
+    setMo(); splitAll(); mrHold(); mShort();
+    if (!pinnedM()) mArt.style.removeProperty('--mz');   // a tablet-width turn hands the photo back to its resting zoom
+    if (!phoneQ.matches) { if (runner) runner.style.removeProperty('--ry'); if (fMark) fMark.style.removeProperty('--fy'); if (ntImg) ntImg.style.removeProperty('--nz'); if (atrack) atrack.style.transform = ''; if (ntCard) ntCard.classList.remove('nt-wait'); }
   });
 
   /* ---------- the scroll loop ---------- */
@@ -1351,7 +1376,10 @@
     const probe = nav.offsetHeight / 2; let tone = 'dark';
     navSecs.forEach(sec => { const r = sec.getBoundingClientRect(); if (r.top <= probe && r.bottom > probe) tone = sec.dataset.nav; });
     // phones: over a photo the bar stays clear; elsewhere it frosts in the section's tone
-    const clear = navClear.some(el => { const r = el.getBoundingClientRect(); return r.top <= probe && r.bottom > probe; }) ? 'clear' : '';
+    const clear = navClear.some(el => {
+      const r = el.getBoundingClientRect(); if (!(r.top <= probe && r.bottom > probe)) return false;
+      return !(el === ntImg && document.documentElement.classList.contains('mo') && ntInner.getBoundingClientRect().top < nav.offsetHeight + 24);
+    }) ? 'clear' : '';
     if ((nav.dataset.bar || '') !== clear) nav.dataset.bar = clear;
     if (nav.dataset.tone !== tone) {
       nav.dataset.tone = tone;

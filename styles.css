@@ -494,6 +494,7 @@ body.ready .hero-man{ opacity:1; transform:none; filter:none }
 .mr-head .h2{ font-size:clamp(32px, 3.3vw, 48px) }
 .mr-head .lede{ margin:16px auto 0; max-width:34em; color:var(--body) }
 .mr-stage{ --cs:58px; position:relative; flex:1; min-height:460px; margin-top:clamp(12px, 3svh, 32px) }
+.mr-pin{ display:contents }   /* phones wrap the section in this to hold it on screen (main.js); elsewhere it adds nothing */
 .mr-rings{ position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; opacity:0; transition:opacity 1.4s var(--ease) .1s }
 .mr-rings circle{ fill:none; stroke:url(#mrg); stroke-width:1.2 }
 .mr-dome{ position:absolute; max-width:none; height:auto; pointer-events:none }
@@ -1416,6 +1417,12 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
 @media (max-width:560px){
   .m-pill{ padding-right:16px }
 }
+/* narrow phones: the pill tightens so the longest line (the app and WhatsApp) fits whole */
+@media (max-width:400px){
+  .m-pill{ gap:8px; max-width:calc(100% - 16px); padding-left:12px; padding-right:12px }
+  .m-line{ gap:5px; font-size:12.5px }
+  .m-line .mci{ width:21px; height:21px; border-radius:6px; font-size:12px }
+}
 @media (max-width:360px){
   .brand{ width:calc(20px * 901 / 168); height:20px }
   .nav-cta{ padding:0 14px; font-size:13px }
@@ -1461,6 +1468,34 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
 
   /* hero: the light under a finger is smaller than the desktop cursor light */
   .mo .hero-light{ background:radial-gradient(300px circle at var(--mx, 70%) var(--my, 30%), rgba(190,215,255,.85), rgba(120,170,255,.22) 45%, transparent 70%) }
+
+  /* Meet Orb holds the screen: scrolling steps the pill, the ruler under it and the card rail through all eight,
+     and only after the last one does the page move on. The photo eases back a little with every step */
+  .mo .meet-track{ height:calc(100svh + 7 * 54svh) }
+  .mo .meet-stage{ position:sticky; top:0; display:flex; flex-direction:column; height:100svh; min-height:0; padding:calc(var(--nav) + 2px) var(--edge) 14px }
+  .mo .m-copy{ flex:none; padding:0 0 16px }
+  .mo .m-copy .h2{ font-size:clamp(26px, 7.6vw, 31px) }
+  .mo .m-copy .lede{ margin-top:10px }
+  .mo .m-short .m-copy .lede{ display:none }
+  .mo .m-tiny .m-colh, .mo .m-tiny .m-row small{ display:none }
+  .mo .m-tiny .m-row{ gap:12px; padding:12px 12px 13px }
+  .mo .m-tiny .m-foot{ padding-top:10px }
+  .mo .m-art{ flex:1 1 0; min-height:0; aspect-ratio:auto; max-height:none }
+  .mo .m-list{ flex:none; padding-top:16px; overflow-x:hidden; scroll-snap-type:none; touch-action:pan-y }
+  .mo .m-foot{ flex:none; padding:12px 0 0 }
+
+  /* Orb remembers holds too: scrolling turns the ring once round her, and each memory speaks as it passes her shoulder */
+  .mo .memory.mr-pinned{ display:block; height:calc(100svh + 240svh); min-height:0; overflow:visible; background:#fff }
+  .mo .mr-pin{ position:sticky; top:0; display:flex; flex-direction:column; height:100svh; overflow:hidden; background:#fff url(assets/mem-grad.webp) 50% 100% / cover no-repeat }
+  .mo .mr-pin .mr-stage{ flex:1 1 0; height:auto; min-height:0 }
+
+  /* the sleep photo holds while the morning's story slides up over it, and the view drifts in toward the band on her wrist */
+  .mo .noticed{ --nth:min(74svh, 640px) }
+  @supports (overflow:clip){ .mo .noticed{ overflow:clip } }
+  .mo .nt-img{ position:sticky; top:0; height:var(--nth); aspect-ratio:auto; object-position:37% 50%; transform:scale(var(--nz, 1)); transform-origin:46% 66%; will-change:transform }
+  .mo .nt-shade{ position:sticky; top:0; z-index:1; display:block; height:120px; margin:calc(var(--nth) * -1) 0 calc(var(--nth) - 120px);
+    background:linear-gradient(180deg, rgba(8,10,16,.5), rgba(8,10,16,0)) }
+  .mo .nt-inner{ margin-top:-28px; padding-top:40px; border-radius:28px 28px 0 0; background:#0B0D12; box-shadow:0 -16px 40px -22px rgba(0,0,0,.65) }
 
   /* the Meet photo opens like a shutter as the section arrives (main.js also eases it back as it passes) */
   .mo .meet-stage .m-art{ transition:opacity .9s var(--ease), transform .9s var(--ease), clip-path 1.3s cubic-bezier(.16, 1, .3, 1) }

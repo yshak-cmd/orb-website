@@ -5,6 +5,7 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const desktop = matchMedia('(min-width: 961px)');
+  const phoneQ = matchMedia('(max-width: 760px)');
 
   /* ---------- smooth scrolling: on desktop the wheel eases the page along instead of jumping ---------- */
   if (!reduce && matchMedia('(pointer: fine)').matches) {
@@ -319,17 +320,41 @@
     if (!hero.classList.contains('lit')) { P.lx = P.ltx; P.ly = P.lty; hero.classList.add('lit'); }
   });
   hero.addEventListener('pointerleave', () => { P.tx = P.ty = 0; hero.classList.remove('lit'); });
-  function heroLoop() {
+  // phones: the scene leans with the phone in your hand (where the browser shares its tilt), and the light gathers under your finger.
+  // Where there is no tilt to read, it breathes on its own, slowly
+  const touchy = !reduce && !fine;   // phone widths only; a touch screen in the desktop layout keeps the desktop hero
+  let tiltSeen = false;
+  if (touchy) {
+    let base = null;
+    addEventListener('deviceorientation', e => {
+      if (e.beta == null || e.gamma == null || !visible || !phoneQ.matches) return;
+      if (!base) base = { b: e.beta, g: e.gamma };
+      base.b += (e.beta - base.b) * .02; base.g += (e.gamma - base.g) * .02;   // re-centres on however it is being held
+      P.tx = clamp((e.gamma - base.g) / 22, -.6, .6); P.ty = clamp((e.beta - base.b) / 22, -.6, .6); tiltSeen = true;
+    });
+    const lightAt = e => {
+      if (!phoneQ.matches) return;
+      const t = e.touches[0], r = hero.getBoundingClientRect(); P.ltx = t.clientX - r.left; P.lty = t.clientY - r.top;
+      if (!hero.classList.contains('lit')) { P.lx = P.ltx; P.ly = P.lty; hero.classList.add('lit'); }
+      clearTimeout(lightAt.t);
+    };
+    hero.addEventListener('touchstart', lightAt, { passive: true });
+    hero.addEventListener('touchmove', lightAt, { passive: true });
+    hero.addEventListener('touchend', () => { lightAt.t = setTimeout(() => hero.classList.remove('lit'), 650); }, { passive: true });
+  }
+  function heroLoop(now) {
     requestAnimationFrame(heroLoop);
     if (!visible || reduce) return;
+    const handheld = touchy && phoneQ.matches;
+    if (handheld && !tiltSeen) { P.tx = Math.sin(now / 2300) * .26; P.ty = Math.cos(now / 2900) * .16; }
     P.x += (P.tx - P.x) * .07; P.y += (P.ty - P.y) * .07; P.lx += (P.ltx - P.lx) * .14; P.ly += (P.lty - P.ly) * .14;
-    const p = clamp(scrollY / hero.offsetHeight, 0, 1);
-    stage.style.transform = `translate3d(${P.x * -14}px, ${P.y * -8 + p * 110}px, 0) scale(${1 + p * .06})`;
-    thread.style.transform = `translate3d(${P.x * 18}px, ${P.y * 12 - p * 160}px, 0)`; thread.style.opacity = 1 - p * 1.6;
+    const p = clamp(scrollY / hero.offsetHeight, 0, 1), amp = handheld ? 1.8 : 1;
+    stage.style.transform = `translate3d(${P.x * -14 * amp}px, ${P.y * -8 * amp + p * 110}px, 0) scale(${1 + p * .06 + (handheld ? .03 : 0)})`;
+    thread.style.transform = `translate3d(${P.x * 18 * amp}px, ${P.y * 12 * amp - p * 160}px, 0)`; thread.style.opacity = 1 - p * 1.6;
     copy.style.transform = `translate3d(0, ${-p * 70}px, 0)`; copy.style.opacity = 1 - p * 1.4;
     hero.style.setProperty('--mx', P.lx + 'px'); hero.style.setProperty('--my', P.ly + 'px');
   }
-  heroLoop();
+  requestAnimationFrame(heroLoop);
 
   /* ---------- card tilt + magnetic buttons ---------- */
   if (!reduce) {
@@ -1198,6 +1223,123 @@
 
   const clTeam = $('.cl-team'), clDocs = clTeam ? $$('.cl-doc', clTeam) : [];
 
+  /* ---------- phones: the page answers the hand holding it. Headings rise word by word as they arrive, the photos open
+     and drift as you scroll, buttons give under your thumb, the morning card plays out, and the apps row can be flicked.
+     Everything here is phone-only (≤760px) and stays still for reduced motion; desktop keeps its own choreography ---------- */
+  const setMo = () => document.documentElement.classList.toggle('mo', !reduce && phoneQ.matches);
+  setMo();
+
+  // headings: each word rises out of its own line, one after another
+  const heads = $$('.h2, .h3').filter(h => !h.closest('.sync-head'));
+  const ioH = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('hw-in'); ioH.unobserve(e.target); } }), { rootMargin: '0px 0px -5% 0px' });
+  function splitWords(h) {
+    if (h.classList.contains('h-split')) return;
+    let k = 0;
+    const walk = node => [...node.childNodes].forEach(n => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach(part => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.append(' '); return; }
+          const w = document.createElement('span'), i = document.createElement('span');
+          w.className = 'w'; i.textContent = part; i.style.setProperty('--wi', Math.min(k++, 9)); w.append(i); frag.append(w);
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1 && n.tagName !== 'BR') walk(n);
+    });
+    walk(h); h.classList.add('h-split'); ioH.observe(h);
+  }
+  const splitAll = () => { if (!reduce && phoneQ.matches) heads.forEach(splitWords); };
+  splitAll();
+
+  // the morning card: last night's sleep draws in, the hours count up, then Orb says what it noticed
+  const ntCard = $('.nt-card');
+  if (ntCard && !reduce) {
+    const stat = $('.nt-stat b', ntCard), fin = stat.textContent, hm = fin.match(/(\d+)h\s*(\d+)m/), total = hm ? +hm[1] * 60 + +hm[2] : 0;
+    $$('.nt-bar i', ntCard).forEach((b, k) => b.style.setProperty('--k', k));
+    const orb = $('.nt-orb', ntCard), dots = document.createElement('span');
+    dots.className = 'nt-dots'; dots.setAttribute('aria-hidden', 'true'); dots.innerHTML = '<i></i><i></i><i></i>'; orb.append(dots);
+    let played = false;
+    const arm = () => { if (!played && phoneQ.matches) ntCard.classList.add('nt-wait'); };
+    arm();
+    new IntersectionObserver(([e], ob) => {
+      if (!e.isIntersecting || played || !phoneQ.matches) return;
+      played = true; ob.disconnect();
+      ntCard.classList.remove('nt-wait'); ntCard.classList.add('nt-play');
+      const t0 = performance.now() + 380, dur = 1300;
+      (function count(now) {
+        const q = clamp((now - t0) / dur, 0, 1), m = Math.round(total * (1 - Math.pow(1 - q, 3)));
+        stat.textContent = q >= 1 ? fin : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+        if (q < 1) requestAnimationFrame(count);
+      })(t0);
+      setTimeout(() => ntCard.classList.add('nt-flagged'), 1500);
+      setTimeout(() => ntCard.classList.add('nt-msg'), 1900);
+      setTimeout(() => ntCard.classList.add('nt-said'), 3000);
+    }, { threshold: .55 }).observe(ntCard);
+  }
+
+  // health apps: on phones a row of names you can flick; it settles back into a slow drift
+  const amq = $('.apps-marquee'), atrack = amq && $('.apps-track', amq);
+  if (amq && !reduce) {
+    let ax = 0, v = -26, drag = null, last = 0, vis = false, w = 0, running = false;
+    const DRIFT = -26;   // px a second, leftwards
+    new IntersectionObserver(([e]) => { vis = e.isIntersecting; if (vis) start(); }).observe(amq);
+    addEventListener('resize', () => { w = 0; });
+    function start() { if (!running && phoneQ.matches) { running = true; last = performance.now(); requestAnimationFrame(tick); } }
+    function tick(now) {
+      if (!vis || !phoneQ.matches) { running = false; return; }
+      requestAnimationFrame(tick);
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      if (!drag) { v += (DRIFT - v) * Math.min(1, dt * 2.4); ax += v * dt; }
+      if (!w) w = atrack.firstElementChild.getBoundingClientRect().width;
+      if (w) ax = ((ax % w) - w) % w;   // two identical lists, so it wraps without a seam
+      atrack.style.transform = `translate3d(${ax.toFixed(2)}px, 0, 0)`;
+    }
+    amq.addEventListener('touchstart', e => { const x = e.touches[0].clientX; drag = { x, ax, lx: x, lt: performance.now() }; v = 0; }, { passive: true });
+    amq.addEventListener('touchmove', e => {
+      if (!drag) return;
+      const x = e.touches[0].clientX, now = performance.now(), dt = (now - drag.lt) / 1000;
+      ax = drag.ax + (x - drag.x); if (dt > 0) v = (x - drag.lx) / dt * .7 + v * .3; drag.lx = x; drag.lt = now;
+    }, { passive: true });
+    const let_go = () => { if (drag) { drag = null; v = clamp(v, -2600, 2600); } };
+    amq.addEventListener('touchend', let_go, { passive: true }); amq.addEventListener('touchcancel', let_go, { passive: true });
+  }
+
+  // buttons and cards give a little under the thumb; on Android the step controls also tick
+  if (!reduce) {
+    const PRESS = '.btn, .cta-badge, .get-wa, .cta-wa, .wa-cta, .nav-cta, .sync-cta, .m-foot button, .m-next, .m-row, .as-ctl button, .as-step, .ns-wa, .foot-wa, .mr-chip';
+    let held = null;
+    const release = () => {
+      if (!held) return;
+      const { el, a } = held; held = null; a.cancel();
+      el.animate([{ scale: .955 }, { scale: 1 }], { duration: 460, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+    };
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch' || !phoneQ.matches) return;
+      const el = e.target.closest(PRESS); if (!el) return;
+      release();
+      held = { el, a: el.animate([{ scale: 1 }, { scale: .955 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }) };
+    }, { passive: true });
+    ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, release, { passive: true }));
+    document.addEventListener('click', e => {
+      if (phoneQ.matches && navigator.vibrate && e.target.closest('.m-foot button, .m-next, .as-ctl button, .as-step, .nav-menu')) navigator.vibrate(8);
+    });
+  }
+
+  // scroll-linked: the Meet photo eases back as it passes, the runner steps up out of her card, the wordmark rises at the very end
+  const mArtP = $('.m-art'), runner = $('.cta-runner'), fMark = $('.foot-mark img');
+  const through = el => { const r = el.getBoundingClientRect(); return (innerHeight - r.top) / (innerHeight + r.height); };   // 0 entering at the bottom → 1 leaving at the top
+  function phoneFrame() {
+    if (reduce || !phoneQ.matches) return;
+    if (mArtP) mArtP.style.setProperty('--mz', (1.46 - .24 * clamp(through(mArtP), 0, 1)).toFixed(4));
+    if (runner) { const q = clamp(through(runner.parentNode) * 1.9 - .1, 0, 1); runner.style.setProperty('--ry', ((1 - (1 - Math.pow(1 - q, 3))) * 18).toFixed(2) + '%'); }
+    if (fMark) { const r = fMark.parentNode.getBoundingClientRect(), q = clamp((innerHeight - r.top) / r.height, 0, 1); fMark.style.setProperty('--fy', ((1 - q) * 72).toFixed(1) + '%'); }
+  }
+  phoneQ.addEventListener('change', () => {
+    setMo(); splitAll();
+    if (!phoneQ.matches) { [mArtP, runner, fMark].forEach(el => el && el.style.removeProperty(el === mArtP ? '--mz' : el === runner ? '--ry' : '--fy')); if (atrack) atrack.style.transform = ''; if (ntCard) ntCard.classList.remove('nt-wait'); }
+  });
+
   /* ---------- the scroll loop ---------- */
   let ticking = false;
   function frame() {
@@ -1224,10 +1366,11 @@
       if (navInd) { if (on < 0) navInd.style.opacity = 0; else { const l = links[on]; navInd.style.opacity = 1; navInd.style.width = l.offsetWidth + 'px'; navInd.style.transform = `translateX(${l.offsetLeft}px)`; } }
     }
     // doctors: the two portraits drift at different speeds as the section passes
-    if (clTeam && desktop.matches && !reduce) {
-      const cr = clTeam.getBoundingClientRect();
-      if (cr.bottom > 0 && cr.top < innerHeight) { const p = clamp((innerHeight - cr.top) / (innerHeight + cr.height), 0, 1) - .5; clDocs[0].style.setProperty('--py', (p * 28).toFixed(1) + 'px'); clDocs[1].style.setProperty('--py', (p * -64).toFixed(1) + 'px'); }
+    if (clTeam && (desktop.matches || phoneQ.matches) && !reduce) {
+      const cr = clTeam.getBoundingClientRect(), k = desktop.matches ? 1 : .6;
+      if (cr.bottom > 0 && cr.top < innerHeight) { const p = clamp((innerHeight - cr.top) / (innerHeight + cr.height), 0, 1) - .5; clDocs[0].style.setProperty('--py', (p * 28 * k).toFixed(1) + 'px'); clDocs[1].style.setProperty('--py', (p * -64 * k).toFixed(1) + 'px'); }
     }
+    phoneFrame();
     storyFrame();
   }
   const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } };

@@ -1451,3 +1451,52 @@ body.ready .hero [data-reveal]{ opacity:1; transform:none; filter:none }
 @media (max-width:380px){
   .fx-days{ gap:6px } .fx-days span{ padding:10px 8px 9px; white-space:nowrap } .fx-days b{ font-size:19px }
 }
+
+/* ============ PHONES: motion and touch. main.js adds .mo on phones (≤760px) unless reduced motion is set, so without it everything rests in place ============ */
+@media (max-width:760px){
+  /* headings: each word rises out of its own line, one after another */
+  .mo .h-split .w{ display:inline-block; overflow:hidden; vertical-align:top; padding:0 .06em .12em; margin:0 -.06em -.12em }
+  .mo .h-split .w > span{ display:inline-block; transform:translateY(112%); transition:transform 1s cubic-bezier(.16, 1, .3, 1) calc(var(--wi, 0) * 55ms) }
+  .mo .h-split.hw-in .w > span{ transform:none }
+
+  /* hero: the light under a finger is smaller than the desktop cursor light */
+  .mo .hero-light{ background:radial-gradient(300px circle at var(--mx, 70%) var(--my, 30%), rgba(190,215,255,.85), rgba(120,170,255,.22) 45%, transparent 70%) }
+
+  /* the Meet photo opens like a shutter as the section arrives (main.js also eases it back as it passes) */
+  .mo .meet-stage .m-art{ transition:opacity .9s var(--ease), transform .9s var(--ease), clip-path 1.3s cubic-bezier(.16, 1, .3, 1) }
+  .mo .meet-stage:not(.in) .m-art{ clip-path:inset(16% 8% 0 8% round 24px) }
+  .mo .meet-stage.in .m-art{ clip-path:inset(0 round 24px) }
+
+  /* the runner steps up out of her card: she sits lower and is cut at the card's edge until the card is in view */
+  .mo .cta-runner{ transform:translateY(var(--ry, 0%)); clip-path:inset(0 0 var(--ry, 0%) 0) }
+  /* the wordmark rises into the bottom of the page as you reach it */
+  .mo .foot-mark img{ transform:translateY(var(--fy, 0%)) }
+
+  /* the morning card: the sleep bar draws in, the hours count up, the flag drops in, then Orb types what it noticed */
+  .mo .nt-bar i{ transform-origin:0 50% }
+  .mo .nt-card.nt-wait .nt-bar i{ transform:scaleX(0) }
+  .mo .nt-card.nt-play .nt-bar i{ transition:transform .6s cubic-bezier(.16, 1, .3, 1) calc(var(--k, 0) * 90ms) }
+  .mo .nt-stat b{ font-variant-numeric:tabular-nums }
+  .mo .nt-card.nt-wait .nt-flag, .mo .nt-card.nt-play:not(.nt-flagged) .nt-flag{ opacity:0; scale:.6 }
+  .mo .nt-card.nt-play .nt-flag{ transition:opacity .25s, scale .55s cubic-bezier(.34, 1.45, .64, 1) }
+  .mo .nt-orb{ position:relative }
+  .mo .nt-card.nt-wait .nt-orb, .mo .nt-card.nt-play:not(.nt-msg) .nt-orb{ opacity:0; transform:translateY(14px) }
+  .mo .nt-card.nt-play .nt-orb{ transition:opacity .4s, transform .7s cubic-bezier(.16, 1, .3, 1) }
+  .mo .nt-card.nt-play:not(.nt-said) .nt-orb p{ opacity:0 }
+  .mo .nt-card.nt-play .nt-orb p{ transition:opacity .5s .1s }
+  .nt-dots{ display:none }
+  .mo .nt-card.nt-play .nt-dots{ position:absolute; left:50px; top:50%; display:flex; gap:4px; translate:0 -50%; transition:opacity .2s }
+  .mo .nt-card.nt-said .nt-dots{ opacity:0 }
+  .mo .nt-dots i{ width:6px; height:6px; border-radius:50%; background:#8D97AB; animation:ntDot 1s ease-in-out infinite }
+  .mo .nt-dots i:nth-child(2){ animation-delay:.15s } .mo .nt-dots i:nth-child(3){ animation-delay:.3s }
+
+  /* health apps: the names themselves, set large, in a row you can flick (no stand-in initials) */
+  .mo .apps-marquee{ touch-action:pan-y }
+  .mo .apps-track{ animation:none; will-change:transform }
+  .mo .apps-list{ gap:0; padding:0 }
+  .mo .app{ gap:0; padding:0; border-radius:0; background:none; box-shadow:none }
+  .mo .app::after{ content:''; flex:none; width:6px; height:6px; margin:0 20px; border-radius:50%; background:var(--blue); opacity:.5 }
+  .mo .app-logo{ display:none }
+  .mo .app-name{ font-size:30px; line-height:1.15; letter-spacing:-.035em }
+}
+@keyframes ntDot{ 0%, 60%, 100%{ opacity:.35; transform:none } 30%{ opacity:1; transform:translateY(-3px) } }
